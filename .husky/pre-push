@@ -1,0 +1,17 @@
+#!/usr/bin/env sh
+
+echo "🔍 Запуск тестов бэкенда..."
+uv run --project backend pytest
+if [ $? -ne 0 ]; then
+  echo "❌ Тесты бэкенда упали. Пуш отменен."
+  exit 1
+fi
+
+echo "🏗️ Проверка сборки фронтенда (tsc + vite build)..."
+npm --prefix frontend run build
+if [ $? -ne 0 ]; then
+  echo "❌ Сборка фронтенда упала. Пуш отменен."
+  exit 1
+fi
+
+echo "✅ Все проверки пройдены! Отправляем код на GitHub..."

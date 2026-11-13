@@ -36,6 +36,16 @@ cd frontend && npm install && npm run dev   # http://localhost:5173, /api → lo
 `POST /process` — `{"description": "...", "mcId": 101}` → `{"drafts": [{"mcId": 104, "title": "...", "text": "..."}]}`
 плюс необязательные `evidence`, `rejected`, `scores`, `meta` для интерфейса. `GET /health`, `GET /categories`.
 
+## Качество кода и CI/CD
+
+В проекте настроен строгий контроль качества как локально, так и на уровне репозитория:
+
+- **Линтеры**: `Ruff` для Python (в `backend/`) и `ESLint` + `Prettier` для TypeScript (в `frontend/`).
+- **Pre-commit хуки (Husky)**: при каждом коммите через `lint-staged` автоматически проверяются и форматируются только измененные файлы.
+- **Commitlint**: сообщения коммитов должны соответствовать стандарту [Conventional Commits](https://www.conventionalcommits.org/) (`feat: ...`, `fix: ...`).
+- **Pre-push хуки**: перед отправкой кода в удаленный репозиторий запускаются все тесты (`pytest`) и проверка сборки фронтенда (`npm run build`).
+- **GitHub Actions**: настроены пайплайны (`backend-ci.yml`, `frontend-ci.yml`), которые блокируют мерж в `main`, если тесты или линтеры падают.
+
 ## Текущее состояние решения
 
 - **Классификатор** — правила по справочнику микрокатегорий с отсечением отрицаний (`backend/app/pipeline/rules.py`).

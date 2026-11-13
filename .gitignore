@@ -1,0 +1,14 @@
+# Корневые Node.js-зависимости (для husky и lint-staged)
+node_modules/
+
+# Файлы IDE (WebStorm / VS Code)
+.idea/
+.vscode/
+*.iml
+
+# Системные файлы (macOS / Windows)
+.DS_Store
+Thumbs.db
+
+# Логи Docker
+*.log

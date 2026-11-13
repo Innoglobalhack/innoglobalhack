@@ -2,22 +2,30 @@
 name = "avito-drafts-backend"
 version = "0.1.0"
 description = "Выделение услуг из других микрокатегорий и черновики объявлений"
-requires-python = ">=3.12,<3.13"
+requires-python = ">=3.12"
 dependencies = [
-    "fastapi==0.115.12",
-    "uvicorn[standard]==0.34.2",
-    "pydantic==2.11.4",
-    "pydantic-settings==2.9.1",
-    "httpx==0.28.1",
+    "fastapi>=0.115.12",
+    "uvicorn[standard]>=0.34.2",
+    "pydantic>=2.11.4",
+    "pydantic-settings>=2.9.1",
+    "httpx>=0.28.1",
 ]
 
 [dependency-groups]
 dev = [
-    "pytest==8.3.5",
+    "pytest>=8.3.5",
+    "ruff>=0.4.4",
 ]
 
-[tool.uv]
-default-groups = ["dev"]
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+extend-exclude = ["alembic"]
 
-[tool.pytest.ini_options]
-testpaths = ["tests"]
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+ignore = ["E501"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"

@@ -1,0 +1,62 @@
+name: Backend CI
+
+on:
+  push:
+    branches: [ "main" ]
+    paths:
+      - 'backend/**'
+      - '.github/workflows/backend-ci.yml'
+  pull_request:
+    branches: [ "main" ]
+    paths:
+      - 'backend/**'
+      - '.github/workflows/backend-ci.yml'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Install uv
+      uses: astral-sh/setup-uv@v5
+      with:
+        version: "0.13.8" # Ваша версия
+        enable-cache: true
+
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version-file: "backend/pyproject.toml"
+
+    - name: Debug - Check files
+      run: |
+        echo "Current directory: $(pwd)"
+        ls -la
+        ls -la backend/
+
+    - name: Install dependencies
+      run: |
+        cd backend
+        uv sync --all-extras --dev
+
+    - name: Lint with Ruff
+      run: |
+        cd backend
+        uv run ruff check . --output-format=github
+
+    - name: Check formatting with Ruff
+      run: |
+        cd backend
+        uv run ruff format --check .
+
+    - name: Run tests
+      run: |
+        cd backend
+        uv run pytest -v

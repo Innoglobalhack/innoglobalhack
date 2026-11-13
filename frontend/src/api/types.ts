@@ -1,6 +1,24 @@
 /** Идентификаторы микрокатегорий кейса. */
 export type McId = 101 | 102 | 103 | 104 | 105 | 106;
 
+export type TargetMcId = Exclude<McId, 101>;
+
+const MC_ID_SET: ReadonlySet<number> = new Set([101, 102, 103, 104, 105, 106]);
+
+export function isMcId(v: unknown): v is McId {
+  return typeof v === 'number' && MC_ID_SET.has(v);
+}
+
+/** Для <select> и подобных мест, где значение приходит строкой. */
+export function parseMcId(v: unknown): McId | null {
+  if (isMcId(v)) return v;
+  if (typeof v === 'string' && v.trim() !== '') {
+    const n = Number(v);
+    if (isMcId(n)) return n;
+  }
+  return null;
+}
+
 /** Вход решения — по постановке задачи. */
 export interface ProcessRequest {
   description: string;
@@ -9,7 +27,7 @@ export interface ProcessRequest {
 
 /** Черновик — по постановке задачи; title/text = null, если генерация не реализована. */
 export interface Draft {
-  mcId: McId;
+  mcId: TargetMcId;
   title: string | null;
   text: string | null;
 }
@@ -19,13 +37,13 @@ export interface Draft {
  * Бэкенд может их не отдавать — тогда подсветки и пояснений просто не будет.
  */
 export interface Evidence {
-  mcId: McId;
+  mcId: TargetMcId;
   /** Точная цитата из description. */
   quote: string;
 }
 
 export interface Rejection {
-  mcId: McId;
+  mcId: TargetMcId;
   quote: string;
   reason: string;
 }
@@ -34,6 +52,6 @@ export interface ProcessResponse {
   drafts: Draft[];
   evidence?: Evidence[];
   rejected?: Rejection[];
-  /** Уверенность по mcId, 0..1. */
-  scores?: Partial<Record<McId, number>>;
+  /** Уверенность по TargetMcId, 0..1. */
+  scores?: Partial<Record<TargetMcId, number>>;
 }

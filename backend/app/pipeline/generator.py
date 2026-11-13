@@ -34,7 +34,9 @@ CLAUSE_SPLIT = re.compile(r"\s*[,;]\s*")
 def _own_clauses(sentence: str, target: int) -> str:
     """Из смешанного предложения оставляет только части про целевую категорию."""
     rx = COMPILED[target]
-    parts = [c for c in CLAUSE_SPLIT.split(sentence.rstrip(".!?")) if rx.search(c) and not _other_category_hits(c, target)]
+    parts = [
+        c for c in CLAUSE_SPLIT.split(sentence.rstrip(".!?")) if rx.search(c) and not _other_category_hits(c, target)
+    ]
     return ", ".join(parts)
 
 
@@ -44,7 +46,8 @@ def extractive(det: Detection, description: str) -> tuple[str, str]:
     mixed = [c for c in (_own_clauses(s, det.mc_id) for s in det.sentences if s not in pure) if c]
     body = (pure + mixed)[:MAX_SERVICE_SENTENCES]
     conditions = [
-        s for s in split_sentences(description)
+        s
+        for s in split_sentences(description)
         if CONDITIONS.search(s) and s not in body and not any(rx.search(s) for rx in COMPILED.values())
     ][:2]
     sentences = [s if s.endswith((".", "!", "?")) else s + "." for s in body + conditions]

@@ -62,7 +62,7 @@ export function HighlightedText({ text, evidence = [], rejected = [] }: Props) {
         >
           {fragment}
         </mark>
-      ),
+      )
     );
     pos = s.end;
   });
