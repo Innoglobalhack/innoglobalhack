@@ -19,9 +19,6 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: ./backend
 
     steps:
     - name: Checkout code
@@ -30,7 +27,7 @@ jobs:
     - name: Install uv
       uses: astral-sh/setup-uv@v5
       with:
-        version: "0.13.8"
+        version: "0.13.8" # Ваша версия
         enable-cache: true
 
     - name: Set up Python
@@ -38,17 +35,28 @@ jobs:
       with:
         python-version-file: "backend/pyproject.toml"
 
-    - name: Install dependencies
-      run: uv sync --all-extras --dev
+    - name: Debug - Check files
+      run: |
+        echo "Current directory: $(pwd)"
+        ls -la
+        ls -la backend/
 
-    - name: Debug files
-      run: ls -la
+    - name: Install dependencies
+      run: |
+        cd backend
+        uv sync --all-extras --dev
 
     - name: Lint with Ruff
-      run: uv run ruff check . --output-format=github
+      run: |
+        cd backend
+        uv run ruff check . --output-format=github
 
     - name: Check formatting with Ruff
-      run: uv run ruff format --check .
+      run: |
+        cd backend
+        uv run ruff format --check .
 
     - name: Run tests
-      run: uv run pytest -v
+      run: |
+        cd backend
+        uv run pytest -v
