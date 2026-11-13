@@ -40,7 +40,7 @@ class Meta(BaseModel):
 class ProcessResponse(BaseModel):
     drafts: list[Draft]
     # Необязательные поля для интерфейса — не входят в контракт оценки.
-    evidence: list[Evidence] = []
-    rejected: list[Rejection] = []
-    scores: dict[int, float] = {}
+    evidence: list[Evidence] = Field(default_factory=list)
+    rejected: list[Rejection] = Field(default_factory=list)
+    scores: dict[int, float] = Field(default_factory=dict)
     meta: Meta | None = None
