@@ -1,0 +1,19 @@
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    """Настройки из переменных окружения (или backend/.env)."""
+
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    # extractive — черновик из фраз исходника (без LLM); llm — генерация через OpenAI-совместимый API
+    generator: str = "extractive"
+    llm_base_url: str = ""
+    llm_api_key: str = ""
+    llm_model: str = ""
+    llm_timeout_s: float = 30.0
+
+    cors_origins: list[str] = ["http://localhost:5173", "http://localhost:8080"]
+
+
+settings = Settings()

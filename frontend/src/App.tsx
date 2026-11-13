@@ -1,0 +1,288 @@
+import { useMemo, useRef, useState } from 'react';
+import type { Draft, McId, ProcessResponse } from './api/types';
+import { processAd, USE_MOCK } from './api/client';
+import { CATEGORIES, MC_IDS } from './data/categories';
+import examplesRaw from './data/examples.json';
+import { HighlightedText } from './components/HighlightedText';
+import { DraftCard } from './components/DraftCard';
+
+interface Example {
+  title: string;
+  description: string;
+  mcId: McId;
+  expected: McId[];
+}
+const EXAMPLES = examplesRaw as Example[];
+
+const MANUAL_EXAMPLE: Example = {
+  title: 'Ремонт квартир под ключ',
+  description:
+    'Выполняем ремонт квартир под ключ: демонтаж, черновые и чистовые работы. Делаем штукатурку стен по маякам, укладываем плитку и керамогранит в ванных и облицовываем кухонные фартуки. Разводим трубы, устанавливаем унитазы, раковины и инсталляции. Электромонтаж не выполняем — по электрике порекомендуем знакомых мастеров. Работаем по договору, смету согласуем до начала работ.',
+  mcId: 101,
+  expected: [102, 103, 104],
+};
+
+type Status = 'idle' | 'loading' | 'done' | 'error';
+
+export default function App() {
+  const [title, setTitle] = useState(MANUAL_EXAMPLE.title);
+  const [description, setDescription] = useState(MANUAL_EXAMPLE.description);
+  const [mcId, setMcId] = useState<McId>(101);
+  const [expected, setExpected] = useState<McId[] | null>(MANUAL_EXAMPLE.expected);
+  const [editing, setEditing] = useState(false);
+
+  const [status, setStatus] = useState<Status>('idle');
+  const [error, setError] = useState('');
+  const [result, setResult] = useState<ProcessResponse | null>(null);
+  const [drafts, setDrafts] = useState<Draft[]>([]);
+  const [ms, setMs] = useState<number | null>(null);
+  const [processedText, setProcessedText] = useState('');
+  const abortRef = useRef<AbortController | null>(null);
+
+  const loadExample = (ex: Example) => {
+    setTitle(ex.title);
+    setDescription(ex.description);
+    setMcId(ex.mcId);
+    setExpected(ex.expected);
+    setEditing(false);
+    setStatus('idle');
+    setResult(null);
+    setDrafts([]);
+  };
+
+  const run = async () => {
+    if (!description.trim()) return;
+    abortRef.current?.abort();
+    const ctrl = new AbortController();
+    abortRef.current = ctrl;
+    setStatus('loading');
+    setError('');
+    setEditing(false);
+    try {
+      const { data, ms } = await processAd({ description, mcId }, ctrl.signal);
+      const seen = new Set<McId>();
+      const unique = data.drafts.filter((d) => d.mcId !== mcId && !seen.has(d.mcId) && seen.add(d.mcId));
+      setResult(data);
+      setDrafts(unique);
+      setMs(ms);
+      setProcessedText(description);
+      setStatus('done');
+    } catch (e) {
+      if ((e as Error).name === 'AbortError') return;
+      setError((e as Error).message);
+      setStatus('error');
+    }
+  };
+
+  const responseJson = useMemo(() => JSON.stringify({ drafts }, null, 2), [drafts]);
+
+  const comparison = useMemo(() => {
+    if (status !== 'done' || !expected || !result) return null;
+    const pred = new Set(result.drafts.map((d) => d.mcId));
+    const gold = new Set(expected);
+    const tp = [...pred].filter((x) => gold.has(x)).length;
+    return { tp, fp: pred.size - tp, fn: gold.size - tp, gold: [...gold].sort() };
+  }, [status, expected, result]);
+
+  const downloadJson = () => {
+    const blob = new Blob([responseJson], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'drafts.json';
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const showHighlights = status === 'done' && processedText === description;
+
+  return (
+    <>
+      <header className="topbar">
+        <div className="wrap topbar-inner">
+          <img src="/avito-logo.png" alt="Avito" className="logo" />
+          <span className="muted">Дополнительные черновики</span>
+          {USE_MOCK && <span className="badge-mock" title="VITE_USE_MOCK=true: ответы генерирует встроенный мок, не модель">Мок-API</span>}
+        </div>
+      </header>
+
+      <main className="wrap layout">
+        {/* ЛЕВО: объявление */}
+        <section className="col col-ad">
+          <div className="examples" aria-label="Примеры из публичного теста">
+            <span className="muted small">Примеры:</span>
+            <button type="button" className="chip-btn" onClick={() => loadExample(MANUAL_EXAMPLE)}>С отрицанием</button>
+            {EXAMPLES.map((ex, i) => (
+              <button key={i} type="button" className="chip-btn" onClick={() => loadExample(ex)} title={ex.title}>
+                Тест {i + 1}
+              </button>
+            ))}
+          </div>
+
+          <nav className="crumbs muted" aria-label="Категория">
+            <span>Услуги</span><span aria-hidden="true">›</span><span>Ремонт и отделка</span><span aria-hidden="true">›</span>
+            <span>{CATEGORIES[mcId].name}</span>
+          </nav>
+
+          {editing ? (
+            <form
+              className="card form"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void run();
+              }}
+            >
+              <label htmlFor="ad-title" className="label">Заголовок</label>
+              <input id="ad-title" className="input" value={title} onChange={(e) => setTitle(e.target.value)} />
+              <label htmlFor="ad-mc" className="label">Текущая микрокатегория</label>
+              <select id="ad-mc" className="input" value={mcId} onChange={(e) => setMcId(Number(e.target.value) as McId)}>
+                {MC_IDS.map((id) => (
+                  <option key={id} value={id}>{id} {CATEGORIES[id].name}</option>
+                ))}
+              </select>
+              <label htmlFor="ad-desc" className="label">Описание</label>
+              <textarea
+                id="ad-desc"
+                className="input"
+                rows={12}
+                value={description}
+                onChange={(e) => {
+                  setDescription(e.target.value);
+                  setExpected(null);
+                }}
+              />
+              <div className="row">
+                <button type="submit" className="btn btn-primary" disabled={!description.trim()}>Найти услуги</button>
+                <button type="button" className="btn btn-soft" onClick={() => setEditing(false)}>Готово</button>
+              </div>
+            </form>
+          ) : (
+            <>
+              <div className="ad-head">
+                <h1>{title || 'Без заголовка'}</h1>
+                <div className="row">
+                  <span className="chip chip-dark">{mcId} {CATEGORIES[mcId].name}</span>
+                  <button type="button" className="link-btn" onClick={() => setEditing(true)}>Изменить объявление</button>
+                </div>
+              </div>
+
+              <div className="gallery" aria-hidden="true">
+                <div className="photo">
+                  <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#A0A0A0" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="5" width="18" height="14" rx="2" /><circle cx="9" cy="10" r="2" /><path d="M21 16l-5-5-8 8" /></svg>
+                  <span>Фото из объявления</span>
+                </div>
+                <div className="thumbs"><div className="thumb active" /><div className="thumb" /><div className="thumb" /></div>
+              </div>
+
+              <div className="section">
+                <h2>Описание</h2>
+                {showHighlights ? (
+                  <HighlightedText text={description} evidence={result?.evidence} rejected={result?.rejected} />
+                ) : (
+                  <p className="description">{description}</p>
+                )}
+              </div>
+
+              <div className="row wrap-row" aria-label="Легенда">
+                {MC_IDS.filter((id) => id !== 101).map((id) => (
+                  <span key={id} className="chip">
+                    <span className="dot" style={{ background: CATEGORIES[id].color }} />
+                    {id} {CATEGORIES[id].short}
+                  </span>
+                ))}
+              </div>
+
+              {showHighlights &&
+                result?.rejected?.map((r, i) => (
+                  <div key={i} className="note-neg">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#D6002A" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M5.6 5.6l12.8 12.8" /></svg>
+                    <div>
+                      <div className="bold">{CATEGORIES[r.mcId].name}: не предложено</div>
+                      <div className="small text-2">«{r.quote}». {r.reason}.</div>
+                    </div>
+                  </div>
+                ))}
+            </>
+          )}
+        </section>
+
+        {/* ПРАВО: результат */}
+        <section className="col col-drafts" aria-live="polite">
+          <div className="drafts-head">
+            <h2 className="h-xl">
+              Черновики {status === 'done' && <span className="muted normal">{drafts.length}</span>}
+            </h2>
+            <button type="button" className="btn btn-primary" onClick={() => void run()} disabled={status === 'loading' || !description.trim()}>
+              {status === 'loading' ? 'Ищем услуги…' : status === 'done' ? 'Обработать заново' : 'Найти услуги'}
+            </button>
+          </div>
+
+          {status === 'done' && (
+            <div className="stats">
+              {ms !== null && <span>Ответ за <b>{(ms / 1000).toFixed(2).replace('.', ',')} с</b></span>}
+              {comparison && (
+                <span>
+                  Эталон: <b>{comparison.gold.length ? comparison.gold.join(', ') : 'пусто'}</b>{' '}
+                  <span className={comparison.fp + comparison.fn === 0 ? 'ok' : 'warn'}>
+                    TP {comparison.tp} FP {comparison.fp} FN {comparison.fn}
+                  </span>
+                </span>
+              )}
+            </div>
+          )}
+
+          {status === 'idle' && (
+            <div className="empty">
+              <p className="bold">Найдём в объявлении услуги из других категорий</p>
+              <p className="muted">Для каждой предложим отдельный черновик. Ничего не опубликуется без проверки исполнителем.</p>
+            </div>
+          )}
+
+          {status === 'loading' && (
+            <div className="stack">
+              {[0, 1, 2].map((i) => <div key={i} className="card skeleton" />)}
+            </div>
+          )}
+
+          {status === 'error' && (
+            <div className="note-neg" role="alert">
+              <div>
+                <div className="bold">Не удалось обработать объявление</div>
+                <div className="small text-2">{error}</div>
+              </div>
+            </div>
+          )}
+
+          {status === 'done' && drafts.length === 0 && (
+            <div className="empty">
+              <p className="bold">Дополнительных услуг не найдено</p>
+              <p className="muted">Ответ: пустой список черновиков.</p>
+            </div>
+          )}
+
+          {status === 'done' &&
+            drafts.map((d) => (
+              <DraftCard
+                key={d.mcId}
+                draft={d}
+                score={result?.scores?.[d.mcId]}
+                onChange={(nd) => setDrafts((ds) => ds.map((x) => (x.mcId === nd.mcId ? nd : x)))}
+                onRemove={() => setDrafts((ds) => ds.filter((x) => x.mcId !== d.mcId))}
+              />
+            ))}
+
+          {status === 'done' && (
+            <details className="card json">
+              <summary>Ответ JSON</summary>
+              <pre>{responseJson}</pre>
+              <div className="row">
+                <button type="button" className="btn btn-soft" onClick={() => void navigator.clipboard.writeText(responseJson)}>Копировать</button>
+                <button type="button" className="btn btn-soft" onClick={downloadJson}>Скачать drafts.json</button>
+              </div>
+            </details>
+          )}
+        </section>
+      </main>
+    </>
+  );
+}

@@ -1,0 +1,46 @@
+"""Схемы API. Обязательная часть — по постановке задачи: вход {description, mcId}, выход {drafts}."""
+
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+McId = Literal[101, 102, 103, 104, 105, 106]
+
+
+class ProcessRequest(BaseModel):
+    description: str = Field(min_length=1, max_length=20_000)
+    mcId: McId
+
+
+class Draft(BaseModel):
+    mcId: McId
+    title: str | None
+    text: str | None
+
+
+class Evidence(BaseModel):
+    """Точная цитата из description, на которой основана категория (для подсветки в интерфейсе)."""
+
+    mcId: McId
+    quote: str
+
+
+class Rejection(BaseModel):
+    mcId: McId
+    quote: str
+    reason: str
+
+
+class Meta(BaseModel):
+    classifier: str
+    generator: str
+    ms: float
+
+
+class ProcessResponse(BaseModel):
+    drafts: list[Draft]
+    # Необязательные поля для интерфейса — не входят в контракт оценки.
+    evidence: list[Evidence] = []
+    rejected: list[Rejection] = []
+    scores: dict[int, float] = {}
+    meta: Meta | None = None

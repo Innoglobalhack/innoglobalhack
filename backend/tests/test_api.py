@@ -1,0 +1,71 @@
+from fastapi.testclient import TestClient
+
+from app.main import app
+
+client = TestClient(app)
+
+
+def post(description: str, mc_id: int = 101) -> dict:
+    r = client.post("/process", json={"description": description, "mcId": mc_id})
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def ids(resp: dict) -> list[int]:
+    return [d["mcId"] for d in resp["drafts"]]
+
+
+def test_task_example():
+    desc = (
+        "Делаем ремонт квартир под ключ, а также отдельно выполняем сантехнические работы: разводку труб, "
+        "установку раковин и унитазов, замену смесителей и подключение стиральных машин. Помогаем подобрать "
+        "материалы и согласовываем стоимость до начала работ."
+    )
+    resp = post(desc)
+    assert ids(resp) == [104]
+    assert resp["drafts"][0]["title"] and resp["drafts"][0]["text"]
+
+
+def test_negation_is_rejected():
+    desc = (
+        "Делаем штукатурку стен по маякам. Электромонтаж не выполняем — по электрике порекомендуем "
+        "знакомых мастеров."
+    )
+    resp = post(desc)
+    assert ids(resp) == [102]
+    assert [r["mcId"] for r in resp["rejected"]] == [105]
+
+
+def test_source_category_excluded():
+    resp = post("Укладка плитки и керамогранита, затирка швов.", mc_id=103)
+    assert 103 not in ids(resp)
+
+
+def test_empty_result():
+    resp = post("Ремонт венцов и замена сгнивших брёвен, выравнивание дома.")
+    assert resp["drafts"] == []
+
+
+def test_one_draft_per_category():
+    resp = post("Укладка плитки. Укладка керамогранита. Мозаика и затирка швов.")
+    assert ids(resp) == [103]
+
+
+def test_draft_text_does_not_include_other_categories_first():
+    resp = post("Штукатурка стен по маякам. Поклейка обоев. Работаем по договору.")
+    texts = {d["mcId"]: d["text"] for d in resp["drafts"]}
+    assert texts[102].startswith("Штукатурка стен по маякам.")
+    assert "договору" in texts[102]
+    assert "обоев" not in texts[102]
+
+
+def test_mixed_sentence_is_split_by_category():
+    resp = post("Штукатурка стен по маякам, укладка плитки в ванной. Работаем по договору.")
+    texts = {d["mcId"]: d["text"] for d in resp["drafts"]}
+    assert "плитк" not in texts[102] and "Штукатурка" in texts[102]
+    assert "Штукатурка" not in texts[103] and "плитки" in texts[103]
+
+
+def test_validation():
+    r = client.post("/process", json={"description": "x", "mcId": 999})
+    assert r.status_code == 422
