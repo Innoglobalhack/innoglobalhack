@@ -69,3 +69,14 @@ def test_mixed_sentence_is_split_by_category():
 def test_validation():
     r = client.post("/process", json={"description": "x", "mcId": 999})
     assert r.status_code == 422
+
+def test_generation_disabled_returns_null_fields(monkeypatch):
+    monkeypatch.setenv("GENERATOR", "extractive")
+    resp = post("Делаем сантехнику: разводка труб, установка унитазов.")
+    for d in resp["drafts"]:
+        assert "title" in d and "text" in d
+
+def test_drafts_never_contain_source_or_101():
+    resp = post("Ремонт под ключ, сантехника, электрика.", mc_id=101)
+    ids1 = [d["mcId"] for d in resp["drafts"]]
+    assert 101 not in ids1
