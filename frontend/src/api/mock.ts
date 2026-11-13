@@ -1,4 +1,11 @@
-import type { Draft, Evidence, ProcessRequest, ProcessResponse, Rejection, TargetMcId } from './types';
+import type {
+  Draft,
+  Evidence,
+  ProcessRequest,
+  ProcessResponse,
+  Rejection,
+  TargetMcId,
+} from './types';
 import { CATEGORIES } from '../data/categories';
 
 /**
@@ -14,7 +21,8 @@ const RULES: Record<TargetMcId, RegExp> = {
   106: /обо(?:и|ев|ями)(?!\p{L})|покраск\p{L}*|окраск\p{L}*|малярн\p{L}*|шпа[кт]л[её]вк\p{L}*|стеклохолст\p{L}*/giu,
 };
 
-const NEGATION = /(?:^|\s)(?:не\s+(?:выполня|дела|занима|оказыва|предоставля|бер[её]м)\p{L}*|кроме)(?!\p{L})/iu;
+const NEGATION =
+  /(?:^|\s)(?:не\s+(?:выполня|дела|занима|оказыва|предоставля|бер[её]м)\p{L}*|кроме)(?!\p{L})/iu;
 
 const DEFAULT_TITLES: Record<TargetMcId, string> = {
   102: 'Штукатурные работы',
@@ -33,7 +41,11 @@ function splitSentences(text: string): string[] {
 
 function clauseAround(sentence: string, index: number): string {
   const left = sentence.lastIndexOf(',', index);
-  const leftDash = Math.max(left, sentence.lastIndexOf('—', index), sentence.lastIndexOf(';', index));
+  const leftDash = Math.max(
+    left,
+    sentence.lastIndexOf('—', index),
+    sentence.lastIndexOf(';', index)
+  );
   const start = leftDash + 1;
   const rightCandidates = [',', '—', ';']
     .map((c) => sentence.indexOf(c, index))
@@ -58,9 +70,15 @@ export async function mockProcess(req: ProcessRequest): Promise<ProcessResponse>
       if (!matches.length) continue;
       // Отрицание хотя бы в одной части предложения снимает категорию для всего предложения
       // («Электромонтаж не выполняем — по электрике порекомендуем мастеров»).
-      const negated = matches.map((m) => clauseAround(s, m.index ?? 0)).find((c) => NEGATION.test(c));
+      const negated = matches
+        .map((m) => clauseAround(s, m.index ?? 0))
+        .find((c) => NEGATION.test(c));
       if (negated) {
-        rejected.push({ mcId: id, quote: negated.trim(), reason: 'Отрицание: исполнитель не оказывает эту услугу' });
+        rejected.push({
+          mcId: id,
+          quote: negated.trim(),
+          reason: 'Отрицание: исполнитель не оказывает эту услугу',
+        });
         continue;
       }
       for (const m of matches) {
@@ -84,7 +102,9 @@ export async function mockProcess(req: ProcessRequest): Promise<ProcessResponse>
   const scores: Partial<Record<TargetMcId, number>> = {};
   for (const id of [102, 103, 104, 105, 106] as TargetMcId[]) {
     if (id === req.mcId) continue;
-    scores[id] = accepted.has(id) ? Math.min(0.99, 0.7 + 0.08 * (support.get(id)?.length ?? 0)) : 0.05;
+    scores[id] = accepted.has(id)
+      ? Math.min(0.99, 0.7 + 0.08 * (support.get(id)?.length ?? 0))
+      : 0.05;
   }
 
   return {

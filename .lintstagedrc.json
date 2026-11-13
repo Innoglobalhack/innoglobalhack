@@ -1,0 +1,13 @@
+{
+  "frontend/**/*.{ts,tsx}": [
+    "npm --prefix frontend run format",
+    "npm --prefix frontend run lint -- --fix"
+  ],
+  "frontend/**/*.{js,jsx,css,json,md}": [
+    "npm --prefix frontend run format"
+  ],
+  "backend/**/*.py": [
+    "uv run --project backend ruff check --fix",
+    "uv run --project backend ruff format"
+  ]
+}

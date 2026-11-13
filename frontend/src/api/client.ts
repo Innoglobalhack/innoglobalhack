@@ -9,7 +9,10 @@ export interface Timed<T> {
   ms: number;
 }
 
-export async function processAd(req: ProcessRequest, signal?: AbortSignal): Promise<Timed<ProcessResponse>> {
+export async function processAd(
+  req: ProcessRequest,
+  signal?: AbortSignal
+): Promise<Timed<ProcessResponse>> {
   const t0 = performance.now();
   let data: ProcessResponse;
   if (USE_MOCK) {

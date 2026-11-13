@@ -1,6 +1,7 @@
 from app.categories import TARGET_IDS
 from app.schemas import Draft
 
+
 def sanitize_drafts(drafts: list[Draft], source_mc: int) -> list[Draft]:
     seen: set[int] = set()
     out: list[Draft] = []

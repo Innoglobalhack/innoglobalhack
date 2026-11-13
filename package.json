@@ -1,0 +1,28 @@
+{
+  "name": "innoglobalhack",
+  "version": "1.0.0",
+  "description": "По тексту объявления и его микрокатегории находим услуги из других микрокатегорий (102–106) и предлагаем\r черновики объявлений. Постановка — `Innoglobalhack-Avito_2026.md`, критерии — `hackathon-evaluation.md`.",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "prepare": "husky"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/IzyumovMaxim/innoglobalhack.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/IzyumovMaxim/innoglobalhack/issues"
+  },
+  "homepage": "https://github.com/IzyumovMaxim/innoglobalhack#readme",
+  "devDependencies": {
+    "@commitlint/cli": "^21.2.4",
+    "@commitlint/config-conventional": "^21.2.4",
+    "husky": "^9.1.7",
+    "lint-staged": "^17.6.0"
+  }
+}

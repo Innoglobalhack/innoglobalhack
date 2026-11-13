@@ -10,8 +10,8 @@ from app.categories import CATEGORIES
 from app.config import settings
 from app.pipeline import rules
 from app.pipeline.generator import generate, llm_enabled
-from app.schemas import Draft, Evidence, Meta, ProcessRequest, ProcessResponse, Rejection
 from app.postprocess import sanitize_drafts
+from app.schemas import Draft, Evidence, Meta, ProcessRequest, ProcessResponse, Rejection
 
 NEGATION_REASON = "Отрицание: исполнитель не оказывает эту услугу"
 

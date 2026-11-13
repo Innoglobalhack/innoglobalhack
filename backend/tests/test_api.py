@@ -28,8 +28,7 @@ def test_task_example():
 
 def test_negation_is_rejected():
     desc = (
-        "Делаем штукатурку стен по маякам. Электромонтаж не выполняем — по электрике порекомендуем "
-        "знакомых мастеров."
+        "Делаем штукатурку стен по маякам. Электромонтаж не выполняем — по электрике порекомендуем знакомых мастеров."
     )
     resp = post(desc)
     assert ids(resp) == [102]
@@ -70,11 +69,13 @@ def test_validation():
     r = client.post("/process", json={"description": "x", "mcId": 999})
     assert r.status_code == 422
 
+
 def test_generation_disabled_returns_null_fields(monkeypatch):
     monkeypatch.setenv("GENERATOR", "extractive")
     resp = post("Делаем сантехнику: разводка труб, установка унитазов.")
     for d in resp["drafts"]:
         assert "title" in d and "text" in d
+
 
 def test_drafts_never_contain_source_or_101():
     resp = post("Ремонт под ключ, сантехника, электрика.", mc_id=101)
