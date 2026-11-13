@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { Draft } from '../api/types';
 import { CATEGORIES } from '../data/categories';
 
@@ -16,6 +16,13 @@ export function DraftCard({ draft, score, onChange, onRemove }: Props) {
   const cat = CATEGORIES[draft.mcId];
   const titleId = `draft-title-${draft.mcId}`;
   const textId = `draft-text-${draft.mcId}`;
+
+  useEffect(() => {
+    if (!editing) {
+      setTitle(draft.title ?? '');
+      setText(draft.text ?? '');
+    }
+  }, [draft.title, draft.text, editing]);
 
   const save = () => {
     onChange({ ...draft, title: title.trim() || null, text: text.trim() || null });

@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import type { Draft, McId, ProcessResponse } from './api/types';
+import { isMcId, parseMcId } from './api/types';
 import { processAd, USE_MOCK } from './api/client';
 import { CATEGORIES, MC_IDS } from './data/categories';
 import examplesRaw from './data/examples.json';
@@ -12,7 +13,48 @@ interface Example {
   mcId: McId;
   expected: McId[];
 }
-const EXAMPLES = examplesRaw as Example[];
+
+function parseExamples(raw: unknown): Example[] {
+  if (!Array.isArray(raw)) return [];
+  const out: Example[] = [];
+  for (const [idx, item] of raw.entries()) {
+    if (!item || typeof item !== 'object') {
+      console.warn(`Example ${idx}: not an object`);
+      continue;
+    }
+    if (!('title' in item) || typeof item.title !== 'string') {
+      console.warn(`Example ${idx}: missing or invalid title`);
+      continue;
+    }
+    if (!('description' in item) || typeof item.description !== 'string') {
+      console.warn(`Example ${idx}: missing or invalid description`);
+      continue;
+    }
+    if (!('mcId' in item) || !isMcId(item.mcId)) {
+      console.warn(`Example ${idx}: missing or invalid mcId`);
+      continue;
+    }
+    if (!('expected' in item) || !Array.isArray(item.expected)) {
+      console.warn(`Example ${idx}: missing or invalid expected`);
+      continue;
+    }
+    const expected: unknown[] = item.expected;
+    if (!expected.every(isMcId)) {
+      console.warn(`Example ${idx}: expected contains invalid mcId values`, expected);
+      continue;
+    }
+
+    out.push({
+      title: item.title,
+      description: item.description,
+      mcId: item.mcId,
+      expected: expected as McId[],
+    });
+  }
+  return out;
+}
+
+const EXAMPLES = parseExamples(examplesRaw as unknown);
 
 const MANUAL_EXAMPLE: Example = {
   title: 'Ремонт квартир под ключ',
@@ -59,9 +101,14 @@ export default function App() {
     setError('');
     setEditing(false);
     try {
-      const { data, ms } = await processAd({ description, mcId }, ctrl.signal);
+      const {data, ms} = await processAd({description, mcId}, ctrl.signal);
       const seen = new Set<McId>();
-      const unique = data.drafts.filter((d) => d.mcId !== mcId && !seen.has(d.mcId) && seen.add(d.mcId));
+      const unique: Draft[] = [];
+      for (const d of data.drafts) {
+        if (d.mcId === mcId || seen.has(d.mcId)) continue;
+        seen.add(d.mcId);
+        unique.push(d);
+      }
       setResult(data);
       setDrafts(unique);
       setMs(ms);
@@ -77,12 +124,12 @@ export default function App() {
   const responseJson = useMemo(() => JSON.stringify({ drafts }, null, 2), [drafts]);
 
   const comparison = useMemo(() => {
-    if (status !== 'done' || !expected || !result) return null;
-    const pred = new Set(result.drafts.map((d) => d.mcId));
+    if (status !== 'done' || !expected) return null;
+    const pred = new Set(drafts.map((d) => d.mcId));
     const gold = new Set(expected);
     const tp = [...pred].filter((x) => gold.has(x)).length;
-    return { tp, fp: pred.size - tp, fn: gold.size - tp, gold: [...gold].sort() };
-  }, [status, expected, result]);
+    return { tp, fp: pred.size - tp, fn: gold.size - tp, gold: [...gold].sort((a, b) => a - b) };
+  }, [status, expected, drafts]);
 
   const downloadJson = () => {
     const blob = new Blob([responseJson], { type: 'application/json' });
@@ -102,7 +149,8 @@ export default function App() {
         <div className="wrap topbar-inner">
           <img src="/avito-logo.png" alt="Avito" className="logo" />
           <span className="muted">Дополнительные черновики</span>
-          {USE_MOCK && <span className="badge-mock" title="VITE_USE_MOCK=true: ответы генерирует встроенный мок, не модель">Мок-API</span>}
+          {USE_MOCK && <span className="badge-mock"
+                             title="VITE_USE_MOCK=true: ответы генерирует встроенный мок, не модель">Мок-API</span>}
         </div>
       </header>
 
@@ -120,7 +168,8 @@ export default function App() {
           </div>
 
           <nav className="crumbs muted" aria-label="Категория">
-            <span>Услуги</span><span aria-hidden="true">›</span><span>Ремонт и отделка</span><span aria-hidden="true">›</span>
+            <span>Услуги</span><span aria-hidden="true">›</span><span>Ремонт и отделка</span><span
+            aria-hidden="true">›</span>
             <span>{CATEGORIES[mcId].name}</span>
           </nav>
 
@@ -135,7 +184,13 @@ export default function App() {
               <label htmlFor="ad-title" className="label">Заголовок</label>
               <input id="ad-title" className="input" value={title} onChange={(e) => setTitle(e.target.value)} />
               <label htmlFor="ad-mc" className="label">Текущая микрокатегория</label>
-              <select id="ad-mc" className="input" value={mcId} onChange={(e) => setMcId(Number(e.target.value) as McId)}>
+              <select id="ad-mc" className="input" value={mcId}
+                      onChange={(e) => {
+                        const next = parseMcId(e.target.value);
+                        if (next === null) return;
+                        setMcId(next);
+                        setExpected(null);
+                      }}>
                 {MC_IDS.map((id) => (
                   <option key={id} value={id}>{id} {CATEGORIES[id].name}</option>
                 ))}
@@ -162,16 +217,26 @@ export default function App() {
                 <h1>{title || 'Без заголовка'}</h1>
                 <div className="row">
                   <span className="chip chip-dark">{mcId} {CATEGORIES[mcId].name}</span>
-                  <button type="button" className="link-btn" onClick={() => setEditing(true)}>Изменить объявление</button>
+                  <button type="button" className="link-btn" onClick={() => setEditing(true)}>Изменить объявление
+                  </button>
                 </div>
               </div>
 
               <div className="gallery" aria-hidden="true">
                 <div className="photo">
-                  <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#A0A0A0" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="5" width="18" height="14" rx="2" /><circle cx="9" cy="10" r="2" /><path d="M21 16l-5-5-8 8" /></svg>
+                  <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#A0A0A0" strokeWidth="1.6"
+                       strokeLinecap="round" strokeLinejoin="round">
+                    <rect x="3" y="5" width="18" height="14" rx="2"/>
+                    <circle cx="9" cy="10" r="2"/>
+                    <path d="M21 16l-5-5-8 8"/>
+                  </svg>
                   <span>Фото из объявления</span>
                 </div>
-                <div className="thumbs"><div className="thumb active" /><div className="thumb" /><div className="thumb" /></div>
+                <div className="thumbs">
+                  <div className="thumb active"/>
+                  <div className="thumb"/>
+                  <div className="thumb"/>
+                </div>
               </div>
 
               <div className="section">
@@ -195,7 +260,11 @@ export default function App() {
               {showHighlights &&
                 result?.rejected?.map((r, i) => (
                   <div key={i} className="note-neg">
-                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#D6002A" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M5.6 5.6l12.8 12.8" /></svg>
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#D6002A" strokeWidth="2"
+                         strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <circle cx="12" cy="12" r="9"/>
+                      <path d="M5.6 5.6l12.8 12.8"/>
+                    </svg>
                     <div>
                       <div className="bold">{CATEGORIES[r.mcId].name}: не предложено</div>
                       <div className="small text-2">«{r.quote}». {r.reason}.</div>
@@ -212,7 +281,8 @@ export default function App() {
             <h2 className="h-xl">
               Черновики {status === 'done' && <span className="muted normal">{drafts.length}</span>}
             </h2>
-            <button type="button" className="btn btn-primary" onClick={() => void run()} disabled={status === 'loading' || !description.trim()}>
+            <button type="button" className="btn btn-primary" onClick={() => void run()}
+                    disabled={status === 'loading' || !description.trim()}>
               {status === 'loading' ? 'Ищем услуги…' : status === 'done' ? 'Обработать заново' : 'Найти услуги'}
             </button>
           </div>
@@ -231,10 +301,20 @@ export default function App() {
             </div>
           )}
 
+          {status === 'done' && processedText !== description && (
+            <div className="note-neg" style={{ background: '#FFF1DC', color: '#8A4B00' }}>
+              <div>
+                <div className="bold">Текст объявления изменён</div>
+                <div className="small">Нажмите «Обработать заново», чтобы обновить черновики.</div>
+              </div>
+            </div>
+          )}
+
           {status === 'idle' && (
             <div className="empty">
               <p className="bold">Найдём в объявлении услуги из других категорий</p>
-              <p className="muted">Для каждой предложим отдельный черновик. Ничего не опубликуется без проверки исполнителем.</p>
+              <p className="muted">Для каждой предложим отдельный черновик. Ничего не опубликуется без проверки
+                исполнителем.</p>
             </div>
           )}
 
@@ -254,9 +334,14 @@ export default function App() {
           )}
 
           {status === 'done' && drafts.length === 0 && (
-            <div className="empty">
+            <div className="empty empty-center">
+              <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="var(--muted)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" style={{ marginBottom: '8px' }}>
+                <circle cx="11" cy="11" r="8" />
+                <line x1="21" y1="21" x2="16.65" y2="16.65" />
+                <line x1="8" y1="11" x2="14" y2="11" />
+              </svg>
               <p className="bold">Дополнительных услуг не найдено</p>
-              <p className="muted">Ответ: пустой список черновиков.</p>
+              <p className="muted text-center">Мы просканировали текст, но не нашли упоминаний услуг из других микрокатегорий.</p>
             </div>
           )}
 
@@ -276,7 +361,9 @@ export default function App() {
               <summary>Ответ JSON</summary>
               <pre>{responseJson}</pre>
               <div className="row">
-                <button type="button" className="btn btn-soft" onClick={() => void navigator.clipboard.writeText(responseJson)}>Копировать</button>
+                <button type="button" className="btn btn-soft"
+                        onClick={() => void navigator.clipboard.writeText(responseJson)}>Копировать
+                </button>
                 <button type="button" className="btn btn-soft" onClick={downloadJson}>Скачать drafts.json</button>
               </div>
             </details>

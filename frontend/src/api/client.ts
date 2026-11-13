@@ -2,7 +2,7 @@ import type { ProcessRequest, ProcessResponse } from './types';
 import { mockProcess } from './mock';
 
 export const USE_MOCK = import.meta.env.VITE_USE_MOCK === 'true';
-const API_URL = (import.meta.env.VITE_API_URL as string | undefined) ?? '/api';
+const API_URL = import.meta.env.VITE_API_URL ?? '/api';
 
 export interface Timed<T> {
   data: T;

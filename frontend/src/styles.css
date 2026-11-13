@@ -1,9 +1,9 @@
 /* Avito Sans — проприетарный шрифт: файлы кладутся в public/fonts/ (в git не попадают).
    Без них используется установленный в системе Avito Sans или Inter. */
-@font-face { font-family: 'Avito Sans'; src: local('Avito Sans'), url('/fonts/AvitoSans-Regular.woff2') format('woff2'); font-weight: 400; font-display: swap; }
-@font-face { font-family: 'Avito Sans'; src: local('Avito Sans Medium'), url('/fonts/AvitoSans-Medium.woff2') format('woff2'); font-weight: 500; font-display: swap; }
-@font-face { font-family: 'Avito Sans'; src: local('Avito Sans Bold'), url('/fonts/AvitoSans-Bold.woff2') format('woff2'); font-weight: 700; font-display: swap; }
-@font-face { font-family: 'Avito Sans'; src: local('Avito Sans Black'), url('/fonts/AvitoSans-Black.woff2') format('woff2'); font-weight: 800; font-display: swap; }
+@font-face { font-family: 'Avito Sans'; src: local('Avito Sans'), url('../public/fonts/AvitoSans-Regular.woff2') format('woff2'); font-weight: 400; font-display: swap; }
+@font-face { font-family: 'Avito Sans'; src: local('Avito Sans Medium'), url('../public/fonts/AvitoSans-Medium.woff2') format('woff2'); font-weight: 500; font-display: swap; }
+@font-face { font-family: 'Avito Sans'; src: local('Avito Sans Bold'), url('../public/fonts/AvitoSans-Bold.woff2') format('woff2'); font-weight: 700; font-display: swap; }
+@font-face { font-family: 'Avito Sans'; src: local('Avito Sans Black'), url('../public/fonts/AvitoSans-Black.woff2') format('woff2'); font-weight: 800; font-display: swap; }
 
 :root {
   --blue: #00aaff;
@@ -123,3 +123,13 @@ textarea.input { resize: vertical; }
   .ad-head h1 { font-size: 26px; }
 }
 @media (prefers-reduced-motion: reduce) { .skeleton { animation: none; } }
+
+.empty-center {
+  align-items: center;
+  text-align: center;
+  padding: 40px 20px;
+}
+.text-center {
+  text-align: center;
+  max-width: 280px;
+}

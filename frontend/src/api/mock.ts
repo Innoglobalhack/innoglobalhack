@@ -1,4 +1,4 @@
-import type { Draft, Evidence, McId, ProcessRequest, ProcessResponse, Rejection } from './types';
+import type { Draft, Evidence, ProcessRequest, ProcessResponse, Rejection, TargetMcId } from './types';
 import { CATEGORIES } from '../data/categories';
 
 /**
@@ -6,7 +6,7 @@ import { CATEGORIES } from '../data/categories';
  * Это простые правила по ключевым словам с грубой проверкой отрицаний —
  * не решение задачи и не ориентир по качеству.
  */
-const RULES: Record<Exclude<McId, 101>, RegExp> = {
+const RULES: Record<TargetMcId, RegExp> = {
   102: /штукатур\p{L}*|оштукатур\p{L}*|по маякам|откос\p{L}*/giu,
   103: /плитк\p{L}*|плиточн\p{L}*|кафел\p{L}*|керамогранит\p{L}*|мозаик\p{L}*|фартук\p{L}*|затирк\p{L}*/giu,
   104: /сантехн\p{L}*|смесител\p{L}*|унитаз\p{L}*|раковин\p{L}*|канализац\p{L}*|водоснабжен\p{L}*|инсталляц\p{L}*|радиатор\p{L}*|полотенцесуш\p{L}*|водонагревател\p{L}*|разводк\p{L}* труб/giu,
@@ -16,7 +16,7 @@ const RULES: Record<Exclude<McId, 101>, RegExp> = {
 
 const NEGATION = /(?:^|\s)(?:не\s+(?:выполня|дела|занима|оказыва|предоставля|бер[её]м)\p{L}*|кроме)(?!\p{L})/iu;
 
-const DEFAULT_TITLES: Record<Exclude<McId, 101>, string> = {
+const DEFAULT_TITLES: Record<TargetMcId, string> = {
   102: 'Штукатурные работы',
   103: 'Плиточные работы',
   104: 'Сантехнические работы',
@@ -48,10 +48,10 @@ export async function mockProcess(req: ProcessRequest): Promise<ProcessResponse>
   const sentences = splitSentences(req.description);
   const evidence: Evidence[] = [];
   const rejected: Rejection[] = [];
-  const support = new Map<McId, string[]>();
+  const support = new Map<TargetMcId, string[]>();
 
   for (const [idStr, rx] of Object.entries(RULES)) {
-    const id = Number(idStr) as Exclude<McId, 101>;
+    const id = Number(idStr) as TargetMcId;
     if (id === req.mcId) continue;
     for (const s of sentences) {
       const matches = [...s.matchAll(new RegExp(rx.source, rx.flags))];
@@ -76,13 +76,13 @@ export async function mockProcess(req: ProcessRequest): Promise<ProcessResponse>
     .sort(([a], [b]) => a - b)
     .map(([id, sents]) => ({
       mcId: id,
-      title: DEFAULT_TITLES[id as Exclude<McId, 101>] ?? CATEGORIES[id].name,
+      title: DEFAULT_TITLES[id] ?? CATEGORIES[id].name,
       text: sents.slice(0, 4).join(' '),
     }));
 
   const accepted = new Set(drafts.map((d) => d.mcId));
-  const scores: Partial<Record<McId, number>> = {};
-  for (const id of [102, 103, 104, 105, 106] as McId[]) {
+  const scores: Partial<Record<TargetMcId, number>> = {};
+  for (const id of [102, 103, 104, 105, 106] as TargetMcId[]) {
     if (id === req.mcId) continue;
     scores[id] = accepted.has(id) ? Math.min(0.99, 0.7 + 0.08 * (support.get(id)?.length ?? 0)) : 0.05;
   }
