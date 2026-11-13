@@ -11,6 +11,7 @@ from app.config import settings
 from app.pipeline import rules
 from app.pipeline.generator import generate, llm_enabled
 from app.schemas import Draft, Evidence, Meta, ProcessRequest, ProcessResponse, Rejection
+from app.postprocess import sanitize_drafts
 
 NEGATION_REASON = "Отрицание: исполнитель не оказывает эту услугу"
 
@@ -42,7 +43,7 @@ def categories() -> dict[int, str]:
     return CATEGORIES
 
 
-@app.post("/process", response_model=ProcessResponse, response_model_exclude_none=True)
+@app.post("/process", response_model=ProcessResponse)
 async def process(req: ProcessRequest) -> ProcessResponse:
     t0 = time.perf_counter()
     result = rules.classify(req.description, req.mcId)
@@ -50,6 +51,7 @@ async def process(req: ProcessRequest) -> ProcessResponse:
 
     generated = await asyncio.gather(*(generate(d, req.description, getattr(app.state, "http", None)) for d in dets))
     drafts = [Draft(mcId=d.mc_id, title=t, text=x) for d, (t, x) in zip(dets, generated, strict=True)]
+    drafts = sanitize_drafts(drafts, source_mc=req.mcId)
 
     # scores не заполняем: правила не дают вероятностей. Появятся вместе с моделью.
     return ProcessResponse(
