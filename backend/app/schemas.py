@@ -31,6 +31,7 @@ class Meta(BaseModel):
     classifier: str
     generator: str
     ms: float
+    security: str | None = None
 
 
 class ProcessResponse(BaseModel):
@@ -38,4 +39,5 @@ class ProcessResponse(BaseModel):
     # Необязательные поля для интерфейса — не входят в контракт оценки.
     evidence: list[Evidence] = Field(default_factory=list)
     scores: dict[int, float] = Field(default_factory=dict)
+    injections: list[str] = Field(default_factory=list)
     meta: Meta | None = None
