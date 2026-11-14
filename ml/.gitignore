@@ -1,0 +1,12 @@
+# Environment
+.venv/
+.env
+
+# Python caches
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# ML outputs
+/artifacts/
+/runs/
