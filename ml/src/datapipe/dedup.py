@@ -38,15 +38,15 @@ def mark_overlap(records: list[Record], others: dict[str, list[Record]]) -> None
         r.in_other_set = index.get(r.group_id, "")
 
 
-def dedup(records: list[Record]) -> list[Record]:
+def dedup(records: list[Record], key: str = "group_id") -> list[Record]:
     """Одна запись на группу. Применяется только к обучающим наборам (test не трогаем — он эталон
     метрики). Если эталоны в группе расходятся, берётся самый частый набор меток."""
     by_group: dict[str, list[Record]] = defaultdict(list)
     for r in records:
-        by_group[r.group_id].append(r)
+        by_group[getattr(r, key)].append(r)
     out = []
     for members in by_group.values():
-        if members[0].labels is not None and members[0].label_conflict:
+        if members[0].labels is not None and len({frozenset(m.labels or ()) for m in members}) > 1:
             counts: dict[frozenset, int] = defaultdict(int)
             for m in members:
                 counts[frozenset(m.labels or ())] += 1

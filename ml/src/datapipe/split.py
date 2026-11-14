@@ -18,7 +18,7 @@ def assign_folds(records: list[Record], n_folds: int = 5, seed: int = 42) -> Non
     if not records or records[0].labels is None:
         return
     y = [label_code(r) for r in records]
-    groups = [r.group_id for r in records]
+    groups = [r.cluster_id or r.group_id for r in records]  # почти-дубли — в одном фолде
     skf = StratifiedGroupKFold(n_splits=n_folds, shuffle=True, random_state=seed)
     with warnings.catch_warnings():  # редкие наборы меток (<n_folds записей) — ожидаемо
         warnings.simplefilter("ignore", UserWarning)

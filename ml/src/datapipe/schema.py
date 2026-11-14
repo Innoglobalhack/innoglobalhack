@@ -41,7 +41,12 @@ class Record:
     group_id: str = ""  # одинаковый для дублей (по нормализованному тексту)
     group_size: int = 1
     label_conflict: bool = False  # в группе дублей разные эталоны
-    in_other_set: str = ""  # текст встречается в другом наборе (утечка), имя набора
+    in_other_set: str = ""  # текст есть в другом наборе (утечка): "test" — точно, "test~" — почти-дубль
+    cluster_id: str = ""  # кластер почти-дублей (один шаблон с мелкими правками)
+    cluster_size: int = 1  # уникальных текстов в кластере
+    suspect: list[str] = field(default_factory=list)  # сомнительные метки: "-102" лишняя, "+104" пропущена
+    relabeled: bool = False  # эталон заменён переразметкой (relabel.py)
+    labels_consensus: set[int] | None = None  # эталон по большинству в группе дублей (для test)
     fold: int = -1  # фолд кросс-валидации (только для обучающих наборов)
     issues: list[str] = field(default_factory=list)  # проблемы валидации
     stats: dict[str, int] = field(default_factory=dict)

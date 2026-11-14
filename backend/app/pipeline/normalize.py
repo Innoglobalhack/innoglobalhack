@@ -31,6 +31,7 @@ HOMOGLYPHS = str.maketrans(
 CYR = re.compile(r"[а-яёА-ЯЁ]")
 LAT = re.compile(r"[a-zA-Z]")
 WORD = re.compile(r"\w+")
+SINGLE = {"c", "o", "a", "y", "C", "O", "A", "Y", "B"}  # однобуквенные слова-двойники перед русским словом
 
 # Невидимые символы — удаляем.
 DROP = set("​‌‍‎‏⁠﻿︎️⃣ㅤ́­")
@@ -107,6 +108,8 @@ def _fix_homoglyphs(chars: list[str]) -> None:
             fixed = w.translate(HOMOGLYPHS)
             for k, ch in enumerate(fixed):
                 chars[m.start() + k] = ch
+        elif w in SINGLE and CYR.match(s, m.end() + 1) and s[m.end() : m.end() + 1] == " ":
+            chars[m.start()] = w.translate(HOMOGLYPHS)  # предлог/союз латиницей: «c нуля», «o ремонте»
 
 
 def _squeeze(chars: list[str], idx: list[int]) -> tuple[list[str], list[int]]:

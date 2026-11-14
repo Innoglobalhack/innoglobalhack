@@ -12,7 +12,6 @@ dependencies = [
     "httpx>=0.28.1",
     "sentence-transformers>=3.0",
     "torch>=2.4",
-    "peft>=0.13",
 ]
 
 [dependency-groups]

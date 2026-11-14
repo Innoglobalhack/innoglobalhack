@@ -135,3 +135,65 @@ def test_store_roundtrip(tmp_path: Path):
     assert back[0].labels == {102} and back[1].labels is None
     assert back[0].segments == rs[0].segments and back[0].stats == rs[0].stats
     assert back[0].text == rs[0].text
+
+
+# --- почти-дубли, шум, выгрузка -------------------------------------------------
+
+from datapipe import near, noise  # noqa: E402
+from datapipe.export import to_frame  # noqa: E402
+
+BASE_AD = (
+    "Делаем ремонт квартир под ключ в Казани. Штукатурка стен по маякам, укладка плитки, монтаж проводки и розеток."
+)
+
+
+def test_near_duplicates_cluster_and_overlap():
+    a = [
+        rec(BASE_AD, {102}, "1"),
+        rec(BASE_AD.replace("Казани", "Уфе"), {102}, "2"),
+        rec("Поклейка обоев недорого", {106}, "3"),
+    ]
+    b = [rec(BASE_AD.replace("Казани", "Перми"), {102}, "t1")]
+    for rs in (a, b):
+        dedup.assign_groups(rs)
+    vec = near.fit_vectorizer([a, b])
+    near.assign_clusters(a, vec, 0.8)
+    assert a[0].cluster_id == a[1].cluster_id != a[2].cluster_id
+    assert a[0].cluster_size == 2 and a[2].cluster_size == 1
+    near.mark_near_overlap(a, {"test": b}, vec, 0.8)
+    assert a[0].in_other_set == "test~" and a[2].in_other_set == ""
+
+
+def test_folds_keep_clusters_together():
+    rs = [rec(f"текст номер {i}", {102 + i % 5}, str(i)) for i in range(100)]
+    dedup.assign_groups(rs)
+    for i, r in enumerate(rs):
+        r.cluster_id = f"c{i // 4}"
+    split.assign_folds(rs, n_folds=5)
+    by: dict[str, set[int]] = {}
+    for r in rs:
+        by.setdefault(r.cluster_id, set()).add(r.fold)
+    assert all(len(f) == 1 for f in by.values())
+
+
+def test_mentions_use_dictionary():
+    assert noise.mentions(rec("Штукатурка стен и замена проводки")) == {102, 105}
+    assert noise.mentions(rec("Ремонт квартир под ключ")) == set()
+
+
+def test_consensus_and_ceiling():
+    rs = [rec("текст", {104, 105}, "1"), rec("текст", {104}, "2"), rec("текст", set(), "3"), rec("другой", {102}, "4")]
+    dedup.assign_groups(rs)
+    noise.assign_consensus(rs)
+    assert rs[0].labels_consensus == {104}  # 104 — у 2 из 3 копий, 105 — у 1 из 3
+    assert rs[3].labels_consensus == {102}
+    assert 0 < noise.noise_ceiling(rs) < 1
+
+
+def test_export_frame():
+    r = rec("Штукатурка", {102})
+    r.cluster_size, r.suspect = 4, ["+106"]
+    df = to_frame([r])
+    row = df.iloc[0]
+    assert row["y_102"] == 1 and row["y_103"] == 0 and row["weight"] == 0.25
+    assert list(row["labels"]) == [102] and list(row["suspect"]) == ["+106"]

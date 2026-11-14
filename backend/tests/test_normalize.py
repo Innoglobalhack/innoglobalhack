@@ -44,3 +44,7 @@ def test_offsets_map_back_to_raw():
 def test_empty():
     assert normalize_text("") == ""
     assert normalize_text("   \n ") == ""
+
+
+def test_single_letter_homoglyph_words():
+    assert normalize_text("ремонт c нуля, B Москве; класс B, тип C") == "ремонт с нуля, В Москве; класс B, тип C"

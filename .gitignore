@@ -21,6 +21,8 @@ EXPERIMENT_LOG.md
 ml/artifacts/
 ml/runs/
 ml/data/
+ml/reports/
+ml/relabel/llm_labels.jsonl
 models/
 
 # Python
