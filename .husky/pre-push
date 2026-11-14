@@ -1,11 +1,19 @@
 #!/usr/bin/env sh
 
 echo "🔍 Запуск тестов бэкенда..."
-uv run --project backend pytest
+cd backend
+uv run pytest
 if [ $? -ne 0 ]; then
   echo "❌ Тесты бэкенда упали. Пуш отменен."
   exit 1
 fi
+cd ..
+
+echo "🔍 Запуск тестов ML..."
+cd ml
+# Если появятся тесты, раскомментируйте строчку ниже:
+# uv run pytest
+cd ..
 
 echo "🏗️ Проверка сборки фронтенда (tsc + vite build)..."
 npm --prefix frontend run build

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import type { Draft, McId, ProcessResponse } from './api/types';
 import { isMcId, parseMcId } from './api/types';
 import { processAd, regenerateDraft, fetchDataset, USE_MOCK } from './api/client';
@@ -8,6 +8,7 @@ import { HighlightedText } from './components/HighlightedText';
 import { DraftCard } from './components/DraftCard';
 import { PreviewModal } from './components/PreviewModal';
 import { getAdPhotos } from './data/photos';
+import { BatchProcessModal } from './components/BatchProcessModal';
 
 interface Example {
   title: string;
@@ -95,6 +96,7 @@ export default function App() {
   const abortRef = useRef<AbortController | null>(null);
   const [parquetExamples, setParquetExamples] = useState<Example[]>([]);
   const [testNumber, setTestNumber] = useState('1');
+  const [isBatchModalOpen, setIsBatchModalOpen] = useState(false);
 
   useEffect(() => {
     fetchDataset()
@@ -199,6 +201,62 @@ export default function App() {
 
   const showHighlights = status === 'done' && processedText === description;
 
+  const handleFileUpload = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = async (event) => {
+      try {
+        const content = event.target?.result as string;
+        let items: { title: string; description: string; mcId?: McId }[] = [];
+
+        if (file.name.endsWith('.json')) {
+          const parsed: unknown = JSON.parse(content);
+          items = Array.isArray(parsed) ? parsed : [parsed];
+        } else if (file.name.endsWith('.csv')) {
+          const lines = content.split(/\r?\n/).filter((l) => l.trim());
+          const startIdx = lines[0].toLowerCase().includes('title') ? 1 : 0;
+          items = lines.slice(startIdx).map((line) => {
+            const comma = line.indexOf(',');
+            return comma !== -1
+              ? { title: line.slice(0, comma).trim(), description: line.slice(comma + 1).trim() }
+              : { title: 'Без названия', description: line.trim() };
+          });
+        } else {
+          alert('Поддерживаются только .json и .csv');
+          return;
+        }
+
+        if (items.length === 0) {
+          alert('Файл пуст');
+          return;
+        }
+
+        if (items.length === 1) {
+          setTitle(items[0].title || 'Без названия');
+          setDescription(items[0].description);
+          setMcId(items[0].mcId || 101);
+          setEditing(true);
+          return;
+        }
+
+        if (
+          confirm(
+            `В файле ${items.length} объявлений. Открыть окно пакетной обработки со статистикой?`
+          )
+        ) {
+          setIsBatchModalOpen(true);
+        }
+      } catch {
+        alert('Ошибка парсинга файла. Проверьте формат.');
+      } finally {
+        e.target.value = '';
+      }
+    };
+    reader.readAsText(file);
+  };
+
   return (
     <>
       <header className="topbar">
@@ -219,6 +277,45 @@ export default function App() {
       <main className="wrap layout">
         {/* ЛЕВО: объявление */}
         <section className="col col-ad">
+          <div className="toolbar">
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => {
+                setTitle('');
+                setDescription('');
+                setMcId(101);
+                setEditing(true);
+              }}
+            >
+              + Создать новое
+            </button>
+            <label
+              className="btn btn-soft"
+              style={{
+                cursor: 'pointer',
+                margin: 0,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              📁 Загрузить файл
+              <input
+                type="file"
+                accept=".json,.csv"
+                style={{ display: 'none' }}
+                onChange={handleFileUpload}
+              />
+            </label>
+            <button
+              type="button"
+              className="btn btn-soft"
+              onClick={() => setIsBatchModalOpen(true)}
+            >
+              📊 Статистика
+            </button>
+          </div>
           <div className="examples" aria-label="Примеры из публичного теста">
             <span className="muted small">Примеры:</span>
             <button type="button" className="chip-btn" onClick={() => loadExample(MANUAL_EXAMPLE)}>
@@ -236,26 +333,55 @@ export default function App() {
               </button>
             ))}
             {parquetExamples.length > 0 && (
-              <div className="row" style={{ gap: '6px', alignItems: 'center', marginLeft: '8px' }}>
-                <input
-                  type="number"
-                  min={1}
-                  max={parquetExamples.length}
-                  value={testNumber}
-                  onChange={(e) => setTestNumber(e.target.value)}
-                  className="input"
-                  style={{ width: '64px', minHeight: '36px', padding: '0 8px', fontSize: '14px' }}
-                  title="Номер теста"
-                />
-                <button
-                  type="button"
-                  className="chip-btn"
-                  onClick={loadParquetByNumber}
-                  title="Загрузить тест по номеру"
+              <div className="row" style={{ gap: '8px', alignItems: 'center', marginLeft: '8px' }}>
+                <span className="muted small">База:</span>
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    background: '#fff',
+                    border: '1px solid #d6d6d6',
+                    borderRadius: '8px',
+                    overflow: 'hidden',
+                  }}
                 >
-                  Загрузить
-                </button>
-                <span className="muted small">из {parquetExamples.length}</span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={parquetExamples.length}
+                    value={testNumber}
+                    onChange={(e) => setTestNumber(e.target.value)}
+                    style={{
+                      width: '48px',
+                      border: 'none',
+                      padding: '6px 8px',
+                      fontSize: '14px',
+                      outline: 'none',
+                      textAlign: 'center',
+                    }}
+                    title="Номер теста"
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') loadParquetByNumber();
+                    }}
+                  />
+                  <button
+                    type="button"
+                    onClick={loadParquetByNumber}
+                    style={{
+                      border: 'none',
+                      background: '#f2f1f0',
+                      padding: '6px 12px',
+                      cursor: 'pointer',
+                      borderLeft: '1px solid #d6d6d6',
+                      fontSize: '14px',
+                      fontWeight: 500,
+                      color: '#000',
+                    }}
+                  >
+                    ОК
+                  </button>
+                </div>
+                <span className="muted small">/ {parquetExamples.length}</span>
 
                 <button
                   type="button"
@@ -264,7 +390,7 @@ export default function App() {
                   onClick={loadRandomParquetExample}
                   title="Загрузит случайное объявление из Parquet-файла"
                 >
-                  🎲 Случайный
+                  🎲 Рандом
                 </button>
               </div>
             )}
@@ -400,50 +526,11 @@ export default function App() {
               <div className="section">
                 <h2>Описание</h2>
                 {showHighlights ? (
-                  <HighlightedText
-                    text={description}
-                    evidence={result?.evidence}
-                    rejected={result?.rejected}
-                  />
+                  <HighlightedText text={description} evidence={result?.evidence} />
                 ) : (
                   <p className="description">{description}</p>
                 )}
               </div>
-
-              <div className="row wrap-row" aria-label="Легенда">
-                {MC_IDS.filter((id) => id !== 101).map((id) => (
-                  <span key={id} className="chip">
-                    <span className="dot" style={{ background: CATEGORIES[id].color }} />
-                    {id} {CATEGORIES[id].short}
-                  </span>
-                ))}
-              </div>
-
-              {showHighlights &&
-                result?.rejected?.map((r, i) => (
-                  <div key={i} className="note-neg">
-                    <svg
-                      width="22"
-                      height="22"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="#D6002A"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      aria-hidden="true"
-                    >
-                      <circle cx="12" cy="12" r="9" />
-                      <path d="M5.6 5.6l12.8 12.8" />
-                    </svg>
-                    <div>
-                      <div className="bold">{CATEGORIES[r.mcId].name}: не предложено</div>
-                      <div className="small text-2">
-                        «{r.quote}». {r.reason}.
-                      </div>
-                    </div>
-                  </div>
-                ))}
             </>
           )}
         </section>
@@ -589,6 +676,7 @@ export default function App() {
           onClose={() => setShowAdPreview(false)}
         />
       )}
+      {isBatchModalOpen && <BatchProcessModal onClose={() => setIsBatchModalOpen(false)} />}
     </>
   );
 }

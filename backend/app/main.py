@@ -17,7 +17,7 @@ from app.pipeline import rules
 from app.pipeline.generator import generate, llm_enabled
 from app.pipeline.rules import Detection
 from app.postprocess import sanitize_drafts
-from app.schemas import Draft, Evidence, Meta, ProcessRequest, ProcessResponse, Rejection
+from app.schemas import Draft, Evidence, Meta, ProcessRequest, ProcessResponse
 
 NEGATION_REASON = "Отрицание: исполнитель не оказывает эту услугу"
 
@@ -113,7 +113,6 @@ async def process(req: ProcessRequest) -> ProcessResponse:
         )
 
     result = rules.classify(req.description, req.mcId)
-    rejected = result.rejected
     scores: dict[int, float] = {}
     model = getattr(app.state, "model", None)
     if model is None:
@@ -124,7 +123,6 @@ async def process(req: ProcessRequest) -> ProcessResponse:
         scores = {mc: round(p, 4) for mc, p in proba.items() if mc != req.mcId}
         found = sorted(mc for mc, p in scores.items() if p >= model.threshold)
         dets = [result.detections.get(mc) or Detection(mc) for mc in found]
-        rejected = [(mc, q) for mc, q in rejected if mc not in found]
 
     generated = await asyncio.gather(*(generate(d, req.description, getattr(app.state, "http", None)) for d in dets))
     drafts = [Draft(mcId=d.mc_id, title=t, text=x) for d, (t, x) in zip(dets, generated, strict=True)]
@@ -134,7 +132,6 @@ async def process(req: ProcessRequest) -> ProcessResponse:
     response = ProcessResponse(
         drafts=drafts,
         evidence=[Evidence(mcId=d.mc_id, quote=q) for d in dets for q in d.quotes],
-        rejected=[Rejection(mcId=mc, quote=q, reason=NEGATION_REASON) for mc, q in rejected],
         scores=scores,
         meta=Meta(
             classifier=settings.classifier if model is not None else "rules",

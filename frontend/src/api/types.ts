@@ -44,16 +44,9 @@ export interface Evidence {
   quote: string;
 }
 
-export interface Rejection {
-  mcId: TargetMcId;
-  quote: string;
-  reason: string;
-}
-
 export interface ProcessResponse {
   drafts: Draft[];
   evidence?: Evidence[];
-  rejected?: Rejection[];
   /** Уверенность по TargetMcId, 0..1. */
   scores?: Partial<Record<TargetMcId, number>>;
 }

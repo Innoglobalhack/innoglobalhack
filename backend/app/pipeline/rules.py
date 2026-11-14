@@ -92,7 +92,6 @@ class Detection:
 @dataclass
 class RuleResult:
     detections: dict[int, Detection]
-    rejected: list[tuple[int, str]]
 
 
 def split_sentences(text: str) -> list[str]:
@@ -114,7 +113,6 @@ def _clause_of(sentence: str, pos: int) -> str:
 
 def classify(description: str, source_mc: int) -> RuleResult:
     detections: dict[int, Detection] = {}
-    rejected: list[tuple[int, str]] = []
     for sentence in split_sentences(description):
         for mc_id, rx in COMPILED.items():
             if mc_id == source_mc:
@@ -129,7 +127,6 @@ def classify(description: str, source_mc: int) -> RuleResult:
                 None,
             )
             if negated:
-                rejected.append((mc_id, negated))
                 continue
             det = detections.setdefault(mc_id, Detection(mc_id))
             for m in matches:
@@ -137,6 +134,4 @@ def classify(description: str, source_mc: int) -> RuleResult:
                     det.quotes.append(m.group(0))
             if sentence not in det.sentences:
                 det.sentences.append(sentence)
-    # Отклонения по категориям, которые где-то всё же подтверждены, не показываем.
-    rejected = [(mc, q) for mc, q in rejected if mc not in detections]
-    return RuleResult(detections=detections, rejected=rejected)
+    return RuleResult(detections=detections)
