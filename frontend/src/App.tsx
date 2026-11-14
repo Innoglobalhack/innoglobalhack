@@ -1,11 +1,13 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Draft, McId, ProcessResponse } from './api/types';
 import { isMcId, parseMcId } from './api/types';
-import { processAd, USE_MOCK } from './api/client';
+import { processAd, regenerateDraft, fetchDataset, USE_MOCK } from './api/client';
 import { CATEGORIES, MC_IDS } from './data/categories';
 import examplesRaw from './data/examples.json';
 import { HighlightedText } from './components/HighlightedText';
 import { DraftCard } from './components/DraftCard';
+import { PreviewModal } from './components/PreviewModal';
+import { getAdPhotos } from './data/photos';
 
 interface Example {
   title: string;
@@ -13,6 +15,15 @@ interface Example {
   mcId: McId;
   expected: McId[];
 }
+
+const CATEGORY_NAME_TO_ID: Record<string, McId> = {
+  'Ремонт под ключ': 101,
+  'Штукатурные работы': 102,
+  'Плиточные работы': 103,
+  Сантехника: 104,
+  Электрика: 105,
+  'Поклейка обоев и малярные работы': 106,
+};
 
 function parseExamples(raw: unknown): Example[] {
   if (!Array.isArray(raw)) return [];
@@ -79,7 +90,36 @@ export default function App() {
   const [drafts, setDrafts] = useState<Draft[]>([]);
   const [ms, setMs] = useState<number | null>(null);
   const [processedText, setProcessedText] = useState('');
+  const [activePhotoIdx, setActivePhotoIdx] = useState(0);
+  const [showAdPreview, setShowAdPreview] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
+  const [parquetExamples, setParquetExamples] = useState<Example[]>([]);
+  const [testNumber, setTestNumber] = useState('1');
+
+  useEffect(() => {
+    fetchDataset()
+      .then((data) => {
+        const mapped: Example[] = data.map((row) => {
+          const categories: string[] = row.categories || [];
+          const expectedIds = categories
+            .map((name) => CATEGORY_NAME_TO_ID[name])
+            .filter((id): id is McId => id !== undefined);
+
+          return {
+            title: row.title || 'Без названия',
+            description: row.description || '',
+            mcId: 101,
+            expected: expectedIds,
+          };
+        });
+        setParquetExamples(mapped);
+      })
+      .catch((err) => {
+        console.warn('Ошибка загрузки датасета:', err);
+      });
+  }, []);
+
+  const adPhotos = useMemo(() => getAdPhotos(title, description, mcId), [title, description, mcId]);
 
   const loadExample = (ex: Example) => {
     setTitle(ex.title);
@@ -90,6 +130,22 @@ export default function App() {
     setStatus('idle');
     setResult(null);
     setDrafts([]);
+    setActivePhotoIdx(0);
+  };
+
+  const loadRandomParquetExample = () => {
+    if (parquetExamples.length === 0) return;
+    const randomIndex = Math.floor(Math.random() * parquetExamples.length);
+    loadExample(parquetExamples[randomIndex]);
+  };
+
+  const loadParquetByNumber = () => {
+    const num = parseInt(testNumber, 10);
+    if (isNaN(num) || num < 1 || num > parquetExamples.length) {
+      alert(`Введите число от 1 до ${parquetExamples.length}`);
+      return;
+    }
+    loadExample(parquetExamples[num - 1]);
   };
 
   const run = async () => {
@@ -179,6 +235,39 @@ export default function App() {
                 Тест {i + 1}
               </button>
             ))}
+            {parquetExamples.length > 0 && (
+              <div className="row" style={{ gap: '6px', alignItems: 'center', marginLeft: '8px' }}>
+                <input
+                  type="number"
+                  min={1}
+                  max={parquetExamples.length}
+                  value={testNumber}
+                  onChange={(e) => setTestNumber(e.target.value)}
+                  className="input"
+                  style={{ width: '64px', minHeight: '36px', padding: '0 8px', fontSize: '14px' }}
+                  title="Номер теста"
+                />
+                <button
+                  type="button"
+                  className="chip-btn"
+                  onClick={loadParquetByNumber}
+                  title="Загрузить тест по номеру"
+                >
+                  Загрузить
+                </button>
+                <span className="muted small">из {parquetExamples.length}</span>
+
+                <button
+                  type="button"
+                  className="chip-btn"
+                  style={{ background: '#e6f0ff', color: '#0068b3', marginLeft: '4px' }}
+                  onClick={loadRandomParquetExample}
+                  title="Загрузит случайное объявление из Parquet-файла"
+                >
+                  🎲 Случайный
+                </button>
+              </div>
+            )}
           </div>
 
           <nav className="crumbs muted" aria-label="Категория">
@@ -259,31 +348,52 @@ export default function App() {
                   <button type="button" className="link-btn" onClick={() => setEditing(true)}>
                     Изменить объявление
                   </button>
+                  <button type="button" className="link-btn" onClick={() => setShowAdPreview(true)}>
+                    Превью объявления
+                  </button>
                 </div>
               </div>
 
-              <div className="gallery" aria-hidden="true">
+              <div className="gallery">
                 <div className="photo">
-                  <svg
-                    width="40"
-                    height="40"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="#A0A0A0"
-                    strokeWidth="1.6"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  >
-                    <rect x="3" y="5" width="18" height="14" rx="2" />
-                    <circle cx="9" cy="10" r="2" />
-                    <path d="M21 16l-5-5-8 8" />
-                  </svg>
-                  <span>Фото из объявления</span>
+                  {adPhotos[activePhotoIdx] ? (
+                    <img
+                      src={adPhotos[activePhotoIdx]}
+                      alt={title || 'Фото из объявления'}
+                      className="photo-img"
+                    />
+                  ) : (
+                    <>
+                      <svg
+                        width="40"
+                        height="40"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="#A0A0A0"
+                        strokeWidth="1.6"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      >
+                        <rect x="3" y="5" width="18" height="14" rx="2" />
+                        <circle cx="9" cy="10" r="2" />
+                        <path d="M21 16l-5-5-8 8" />
+                      </svg>
+                      <span>Фото из объявления</span>
+                    </>
+                  )}
                 </div>
                 <div className="thumbs">
-                  <div className="thumb active" />
-                  <div className="thumb" />
-                  <div className="thumb" />
+                  {adPhotos.map((src, idx) => (
+                    <button
+                      key={idx}
+                      type="button"
+                      className={`thumb ${idx === activePhotoIdx ? 'active' : ''}`}
+                      onClick={() => setActivePhotoIdx(idx)}
+                      aria-label={`Выбрать фото ${idx + 1}`}
+                    >
+                      <img src={src} alt="" className="thumb-img" />
+                    </button>
+                  ))}
                 </div>
               </div>
 
@@ -444,6 +554,10 @@ export default function App() {
                 score={result?.scores?.[d.mcId]}
                 onChange={(nd) => setDrafts((ds) => ds.map((x) => (x.mcId === nd.mcId ? nd : x)))}
                 onRemove={() => setDrafts((ds) => ds.filter((x) => x.mcId !== d.mcId))}
+                onRegenerate={async () => {
+                  const newDraft = await regenerateDraft(description, d.mcId);
+                  setDrafts((ds) => ds.map((x) => (x.mcId === d.mcId ? newDraft : x)));
+                }}
               />
             ))}
 
@@ -467,6 +581,14 @@ export default function App() {
           )}
         </section>
       </main>
+
+      {showAdPreview && (
+        <PreviewModal
+          draft={{ mcId, title: title || 'Без заголовка', text: description }}
+          photos={adPhotos}
+          onClose={() => setShowAdPreview(false)}
+        />
+      )}
     </>
   );
 }
