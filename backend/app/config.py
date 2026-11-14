@@ -14,7 +14,9 @@ class Settings(BaseSettings):
     llm_base_url: str = ""
     llm_api_key: str = ""
     llm_model: str = ""
-    llm_timeout_s: float = 30.0
+    llm_timeout_s: float = 60.0
+    # gpt-oss: low | medium | high; пусто — не передавать
+    llm_reasoning_effort: str = "low"
 
     cors_origins: list[str] = ["http://localhost:5173", "http://localhost:8080"]
 

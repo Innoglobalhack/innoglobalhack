@@ -12,3 +12,17 @@ Thumbs.db
 
 # Логи Docker
 *.log
+
+# Секреты (ключи API — только в .env, образцы — .env.example)
+.env
+
+# ML: журнал экспериментов, артефакты моделей, прогоны
+EXPERIMENT_LOG.md
+ml/artifacts/
+ml/runs/
+models/
+
+# Python
+.venv/
+__pycache__/
+.ruff_cache/
