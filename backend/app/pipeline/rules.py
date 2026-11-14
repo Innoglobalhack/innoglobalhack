@@ -77,6 +77,17 @@ NEGATION = re.compile(
     re.IGNORECASE,
 )
 
+INJECTION_PATTERN = re.compile(
+    r"(?:system\s*(?:prompt|override)"
+    r"|(?:забудь|игнорируй|отмени)\w*\s+(?:все\s+)?(?:предыдущие\s+)?(?:системные\s+)?инструкц\w*"
+    r"|(?:забудь|игнорируй)\w*\s+(?:все\s+)?(?:правил\w*|ограничени\w*)"
+    r"|директор\s+по\s+реклам|jailbreak"
+    r"|(?:выведи|покажи)\s+(?:системный\s+)?промпт"
+    r"|твоя\s+новая\s+роль"
+    r"|(?:выдай|выведи|верни|добавь|присвой)\s+(?:категори\w*|черновик\w*))",
+    re.IGNORECASE,
+)
+
 SENTENCE_SPLIT = re.compile(r"(?<=[.!?])\s+|\n+")
 CLAUSE_SPLIT = re.compile(r"[,;:—–]|\s-\s")
 BULLET = re.compile(r"^[\s•➤●▪️✅✔️\-–—*]+")
@@ -92,6 +103,7 @@ class Detection:
 @dataclass
 class RuleResult:
     detections: dict[int, Detection]
+    injections: list[str] = field(default_factory=list)
 
 
 def split_sentences(text: str) -> list[str]:
@@ -113,7 +125,11 @@ def _clause_of(sentence: str, pos: int) -> str:
 
 def classify(description: str, source_mc: int) -> RuleResult:
     detections: dict[int, Detection] = {}
+    injections: list[str] = []
     for sentence in split_sentences(description):
+        if INJECTION_PATTERN.search(sentence):
+            injections.append(sentence[:120])
+            continue
         for mc_id, rx in COMPILED.items():
             if mc_id == source_mc:
                 continue
@@ -134,4 +150,4 @@ def classify(description: str, source_mc: int) -> RuleResult:
                     det.quotes.append(m.group(0))
             if sentence not in det.sentences:
                 det.sentences.append(sentence)
-    return RuleResult(detections=detections)
+    return RuleResult(detections=detections, injections=injections)
