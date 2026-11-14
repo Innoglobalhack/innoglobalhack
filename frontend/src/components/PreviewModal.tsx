@@ -1,16 +1,27 @@
 import { useEffect, useState } from 'react';
-import type { Draft } from '../api/types';
+import type { McId } from '../api/types';
 import { CATEGORIES } from '../data/categories';
+import { getCategoryPhotos } from '../data/photos';
+
+export interface PreviewItem {
+  mcId: McId;
+  title: string | null;
+  text: string | null;
+}
 
 interface Props {
-  draft: Draft;
+  draft: PreviewItem;
+  photos?: string[];
   onClose: () => void;
 }
 
-export function PreviewModal({ draft, onClose }: Props) {
+export function PreviewModal({ draft, photos: propsPhotos, onClose }: Props) {
   const [viewMode, setViewMode] = useState<'mobile' | 'desktop'>('mobile');
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
+  const [activePhotoIdx, setActivePhotoIdx] = useState(0);
   const cat = CATEGORIES[draft.mcId];
+  const photos = propsPhotos ?? getCategoryPhotos(draft.mcId);
+  const currentPhoto = photos[activePhotoIdx] || photos[0];
 
   useEffect(() => {
     const originalStyle = window.getComputedStyle(document.body).overflow;
@@ -96,12 +107,28 @@ export function PreviewModal({ draft, onClose }: Props) {
             </div>
 
             <div className="m-scroll-area">
-              <div className="m-photo">
-                <div className="m-play-btn">
-                  <svg width="48" height="48" viewBox="0 0 24 24" fill="rgba(255,255,255,0.8)">
-                    <polygon points="5 3 19 12 5 21 5 3" />
-                  </svg>
-                </div>
+              <div
+                className="m-photo"
+                onClick={() => {
+                  if (photos.length > 1) {
+                    setActivePhotoIdx((prev) => (prev + 1) % photos.length);
+                  }
+                }}
+                style={{ cursor: photos.length > 1 ? 'pointer' : 'default' }}
+                title={photos.length > 1 ? 'Нажмите, чтобы переключить фото' : undefined}
+              >
+                {currentPhoto ? (
+                  <img
+                    src={currentPhoto}
+                    alt={draft.title || cat.name}
+                    className="m-photo-img"
+                  />
+                ) : null}
+                {photos.length > 1 && (
+                  <span className="m-photo-counter">
+                    {activePhotoIdx + 1} / {photos.length}
+                  </span>
+                )}
               </div>
 
               <div className="m-content">
@@ -187,18 +214,29 @@ export function PreviewModal({ draft, onClose }: Props) {
                 {/* Левая колонка */}
                 <div className="d-main">
                   <div className="d-photo-main">
-                    <div className="d-play-btn">
-                      <svg width="64" height="64" viewBox="0 0 24 24" fill="#fff">
-                        <polygon points="5 3 19 12 5 21 5 3" />
-                      </svg>
+                    {currentPhoto ? (
+                      <img
+                        src={currentPhoto}
+                        alt={draft.title || cat.name}
+                        className="d-photo-img"
+                      />
+                    ) : null}
+                  </div>
+                  {photos.length > 1 && (
+                    <div className="d-thumbnails">
+                      {photos.map((src, idx) => (
+                        <button
+                          key={idx}
+                          type="button"
+                          className={`d-thumb ${idx === activePhotoIdx ? 'active' : ''}`}
+                          onClick={() => setActivePhotoIdx(idx)}
+                          aria-label={`Фото ${idx + 1}`}
+                        >
+                          <img src={src} alt="" className="d-thumb-img" />
+                        </button>
+                      ))}
                     </div>
-                  </div>
-                  <div className="d-thumbnails">
-                    <div className="d-thumb active" />
-                    <div className="d-thumb" />
-                    <div className="d-thumb" />
-                    <div className="d-thumb" />
-                  </div>
+                  )}
 
                   <h2 className="d-section-title">Услуги и цены</h2>
                   <div className="d-services">
