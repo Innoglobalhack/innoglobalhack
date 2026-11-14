@@ -11,6 +11,7 @@ uv run python src/finetune.py --epochs 3         # LoRA r=16 (по умолча�
 import argparse
 import json
 import random
+import re
 import time
 
 import numpy as np
@@ -107,6 +108,13 @@ def main() -> None:
     ap.add_argument("--amp", action="store_true", help="bf16 autocast на CUDA")
     ap.add_argument("--grad-ckpt", action="store_true", help="gradient checkpointing — меньше памяти, медленнее")
     ap.add_argument("--smoke", action="store_true")
+    ap.add_argument("--dedup", action="store_true", help="трейн: одна копия на одинаковый текст")
+    ap.add_argument(
+        "--fix-putty", action="store_true", help="трейн: снять 102 там, где шпаклёвка без штукатурки и выравнивания"
+    )
+    ap.add_argument("--dev-frac", type=float, default=0.0, help="доля уникальных текстов трейна в dev; 0 — без dev")
+    ap.add_argument("--eval-every", type=int, default=250, help="замер на dev каждые N шагов")
+    ap.add_argument("--patience", type=int, default=3, help="замеров без улучшения dev-loss до остановки")
     args = ap.parse_args()
 
     random.seed(args.seed)
@@ -115,13 +123,42 @@ def main() -> None:
     dev = device()
     name, prefix = ENCODERS[args.encoder]
     train, test = load("train"), load("test")
+    if args.dedup:
+        seen, uniq = set(), []
+        for e in train:
+            key = f"{e.title}\n{e.description}".strip()
+            if key not in seen:
+                seen.add(key)
+                uniq.append(e)
+        print(f"дедуп трейна: {len(train)} → {len(uniq)}")
+        train = uniq
+    if args.fix_putty:
+        # по справочнику шпаклёвка под покраску/обои — 106, а не 102
+        n = 0
+        for e in train:
+            t = f"{e.title} {e.description}".lower()
+            if 102 in e.labels and "шпакл" in t and not re.search(r"штукатур|выравнив", t):
+                e.labels = e.labels - {102}
+                n += 1
+        print(f"шпаклёвка: снято 102 у {n} объявлений")
+    dev_set: list[Example] = []
+    if args.dev_frac:
+        # по группам одинаковых текстов: все копии текста — либо в трейне, либо в dev
+        texts = sorted({f"{e.title}\n{e.description}".strip() for e in train})
+        rng = np.random.default_rng(args.seed)
+        dev_texts = set(rng.choice(texts, int(len(texts) * args.dev_frac), replace=False))
+        dev_set = [e for e in train if f"{e.title}\n{e.description}".strip() in dev_texts]
+        train = [e for e in train if f"{e.title}\n{e.description}".strip() not in dev_texts]
+        print(f"dev: {len(dev_texts)} текстов, {len(dev_set)} объявлений; трейн {len(train)}")
     CHUNK["chars"] = args.chunk_chars
     AMP["on"] = args.amp
     if args.smoke:
         # 56 случайных + 8 самых длинных объявлений — чтобы проверить и память
         longest = sorted(train, key=lambda e: -len(e.description))[:8]
         train, test, args.epochs = train[:56] + longest, test[:16], 1
+        dev_set = dev_set[:16]
     tag = (f"lora{args.lora}" if args.lora else "full") + (f"-c{args.chunk_chars}" if args.chunk_chars != 1000 else "")
+    tag += ("-dedup" if args.dedup else "") + ("-putty" if args.fix_putty else "") + ("-dev" if dev_set else "")
     out_dir = ARTIFACTS / f"ft-{args.encoder}-{tag}{'-smoke' if args.smoke else ''}"
     out_dir.mkdir(parents=True, exist_ok=True)
 
@@ -151,18 +188,43 @@ def main() -> None:
     y_all = torch.tensor(to_matrix([e.labels for e in train]), dtype=torch.float32)
 
     start_epoch = 0
-    ckpt = out_dir / "checkpoint.pt"
+    best_loss, bad, stop = float("inf"), 0, False
+    ckpt, best_path = out_dir / "checkpoint.pt", out_dir / "best.pt"
     if ckpt.exists() and not args.smoke:
         state = torch.load(ckpt, map_location=dev)
         model.load_state_dict(state["model"])
         opt.load_state_dict(state["opt"])
         sched.load_state_dict(state["sched"])
         start_epoch = state["epoch"]
+        best_loss, bad, stop = state.get("best_loss", best_loss), state.get("bad", 0), state.get("stop", False)
         print(f"продолжаю с эпохи {start_epoch}")
+
+    def dev_check(where: str) -> None:
+        """Замер на dev; лучшие по dev-loss веса — в best.pt; при patience замеров без улучшения — stop."""
+        nonlocal best_loss, bad, stop
+        proba = predict(model, dev_set, tok, prefix, args.max_len, dev)
+        p = np.clip(proba, 1e-7, 1 - 1e-7)
+        y = to_matrix([e.labels for e in dev_set])
+        dev_loss = float(-(y * np.log(p) + (1 - y) * np.log(1 - p)).mean())
+        f1 = report([e.labels for e in dev_set], to_sets(proba, dev_set))["micro_f1"]
+        mark = ""
+        if dev_loss < best_loss:
+            best_loss, bad, mark = dev_loss, 0, " *лучший"
+            torch.save(model.state_dict(), best_path.with_suffix(".tmp"))
+            best_path.with_suffix(".tmp").replace(best_path)
+        else:
+            bad += 1
+            stop = bad >= args.patience
+        print(
+            f"[dev] {where}: loss {dev_loss:.4f} micro-F1 {f1:.4f}{mark}{'  → ранняя остановка' if stop else ''}",
+            flush=True,
+        )
 
     print(f"device={dev} train={len(train)} test={len(test)} шагов/эпоху={steps_per_epoch} {vars(args)}", flush=True)
     model.train()  # from_pretrained оставляет энкодер в eval: без этого нет dropout и checkpointing
     for epoch in range(start_epoch, args.epochs):
+        if stop:
+            break
         order = np.random.default_rng(args.seed + epoch).permutation(len(train))
         t0, running = time.perf_counter(), 0.0
         for step in range(steps_per_epoch):
@@ -186,17 +248,33 @@ def main() -> None:
                     f"{el / 60:.1f} мин, осталось ~{eta / 60:.1f} мин",
                     flush=True,
                 )
+            if dev_set and ((step + 1) % args.eval_every == 0 or step + 1 == steps_per_epoch):
+                dev_check(f"эпоха {epoch + 1} шаг {step + 1}")
+                if stop:
+                    break
         r = evaluate(model, test, tok, prefix, args.max_len, dev)
         if dev == "cuda":
             r["max_mem_gb"] = torch.cuda.max_memory_allocated() / 2**30
             print(f"пик памяти GPU: {r['max_mem_gb']:.1f} ГБ")
         print(f"\n== эпоха {epoch + 1}: тест ({r['ms_per_doc']:.1f} мс/объявление)\n{format_report(r)}\n", flush=True)
         torch.save(
-            {"model": model.state_dict(), "opt": opt.state_dict(), "sched": sched.state_dict(), "epoch": epoch + 1},
+            {
+                "model": model.state_dict(),
+                "opt": opt.state_dict(),
+                "sched": sched.state_dict(),
+                "epoch": epoch + 1,
+                "best_loss": best_loss,
+                "bad": bad,
+                "stop": stop,
+            },
             ckpt.with_suffix(".tmp"),
         )
         ckpt.with_suffix(".tmp").replace(ckpt)  # атомарно
 
+    if dev_set:
+        model.load_state_dict(torch.load(best_path, map_location=dev))
+        r = evaluate(model, test, tok, prefix, args.max_len, dev)
+        print(f"\n== лучшая по dev (loss {best_loss:.4f}): тест\n{format_report(r)}\n", flush=True)
     torch.save(model.state_dict(), out_dir / "model.pt")
     (out_dir / "config.json").write_text(
         json.dumps({"encoder": name, "prefix": prefix, **vars(args)}, ensure_ascii=False, indent=1)

@@ -24,7 +24,6 @@ log = logging.getLogger(__name__)
 
 CONDITIONS = re.compile(r"договор|смет|согласу|срок|материал", re.IGNORECASE)
 MAX_SERVICE_SENTENCES = 5
-MAX_SOURCE_CHARS = 6000
 
 
 def _other_category_hits(sentence: str, target: int) -> bool:
@@ -163,7 +162,7 @@ def _prompt(det: Detection, description: str, feedback: list[str]) -> str:
         fb = "\nПредыдущий вариант не прошёл проверку, исправь: " + "; ".join(feedback) + ".\n"
     return PROMPT.format(
         category=CATEGORIES[det.mc_id],
-        description=description[:MAX_SOURCE_CHARS],
+        description=description[: settings.llm_max_source_chars],
         quotes=quotes,
         others=others,
         feedback=fb,
@@ -179,6 +178,8 @@ async def _call(prompt: str, client: httpx.AsyncClient) -> tuple[str, str]:
     }
     if settings.llm_reasoning_effort:
         body["reasoning_effort"] = settings.llm_reasoning_effort
+    if settings.llm_disable_thinking:
+        body["chat_template_kwargs"] = {"enable_thinking": False}
     resp = await client.post(
         f"{settings.llm_base_url.rstrip('/')}/chat/completions",
         headers={"Authorization": f"Bearer {settings.llm_api_key}"},
