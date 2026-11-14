@@ -211,9 +211,17 @@ export default function App() {
         const content = event.target?.result as string;
         let items: { title: string; description: string; mcId?: McId }[] = [];
 
-        if (file.name.endsWith('.json')) {
-          const parsed: unknown = JSON.parse(content);
-          items = Array.isArray(parsed) ? parsed : [parsed];
+        if (file.name.endsWith('.json') || file.name.endsWith('.jsonl')) {
+          const trimmed = content.trim();
+          if (trimmed.startsWith('[')) {
+            const parsed = JSON.parse(trimmed);
+            items = Array.isArray(parsed) ? parsed : [parsed];
+          } else {
+            items = trimmed
+              .split('\n')
+              .filter((line) => line.trim())
+              .map((line) => JSON.parse(line));
+          }
         } else if (file.name.endsWith('.csv')) {
           const lines = content.split(/\r?\n/).filter((l) => l.trim());
           const startIdx = lines[0].toLowerCase().includes('title') ? 1 : 0;
@@ -224,7 +232,7 @@ export default function App() {
               : { title: 'Без названия', description: line.trim() };
           });
         } else {
-          alert('Поддерживаются только .json и .csv');
+          alert('Поддерживаются только .json, .jsonl и .csv');
           return;
         }
 
@@ -303,7 +311,7 @@ export default function App() {
               📁 Загрузить файл
               <input
                 type="file"
-                accept=".json,.csv"
+                accept=".json,.jsonl,.csv"
                 style={{ display: 'none' }}
                 onChange={handleFileUpload}
               />
@@ -333,62 +341,46 @@ export default function App() {
               </button>
             ))}
             {parquetExamples.length > 0 && (
-              <div className="row" style={{ gap: '8px', alignItems: 'center', marginLeft: '8px' }}>
+              <div className="row" style={{ gap: '6px', alignItems: 'center', marginLeft: '8px' }}>
                 <span className="muted small">База:</span>
-                <div
+                <input
+                  type="number"
+                  min={1}
+                  max={parquetExamples.length}
+                  value={testNumber}
+                  onChange={(e) => setTestNumber(e.target.value)}
+                  className="input"
                   style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    background: '#fff',
-                    border: '1px solid #d6d6d6',
-                    borderRadius: '8px',
-                    overflow: 'hidden',
+                    width: '56px',
+                    minHeight: '32px',
+                    padding: '0 8px',
+                    fontSize: '13px',
+                    textAlign: 'center',
                   }}
-                >
-                  <input
-                    type="number"
-                    min={1}
-                    max={parquetExamples.length}
-                    value={testNumber}
-                    onChange={(e) => setTestNumber(e.target.value)}
-                    style={{
-                      width: '48px',
-                      border: 'none',
-                      padding: '6px 8px',
-                      fontSize: '14px',
-                      outline: 'none',
-                      textAlign: 'center',
-                    }}
-                    title="Номер теста"
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') loadParquetByNumber();
-                    }}
-                  />
-                  <button
-                    type="button"
-                    onClick={loadParquetByNumber}
-                    style={{
-                      border: 'none',
-                      background: '#f2f1f0',
-                      padding: '6px 12px',
-                      cursor: 'pointer',
-                      borderLeft: '1px solid #d6d6d6',
-                      fontSize: '14px',
-                      fontWeight: 500,
-                      color: '#000',
-                    }}
-                  >
-                    ОК
-                  </button>
-                </div>
+                  title="Номер теста"
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') loadParquetByNumber();
+                  }}
+                />
                 <span className="muted small">/ {parquetExamples.length}</span>
-
                 <button
                   type="button"
                   className="chip-btn"
-                  style={{ background: '#e6f0ff', color: '#0068b3', marginLeft: '4px' }}
+                  style={{ minHeight: '32px', padding: '0 10px', fontSize: '13px' }}
+                  onClick={loadParquetByNumber}
+                >
+                  Загрузить
+                </button>
+                <button
+                  type="button"
+                  className="chip-btn"
+                  style={{
+                    background: '#e6f0ff',
+                    color: '#0068b3',
+                    minHeight: '32px',
+                    fontSize: '13px',
+                  }}
                   onClick={loadRandomParquetExample}
-                  title="Загрузит случайное объявление из Parquet-файла"
                 >
                   🎲 Рандом
                 </button>

@@ -5,7 +5,7 @@
   src:
     local('Avito Sans'),
     url('../public/fonts/AvitoSans-Regular.woff2') format('woff2');
-  font-weight: 400;
+  font-weight: 500 600;
   font-display: swap;
 }
 @font-face {
@@ -21,7 +21,7 @@
   src:
     local('Avito Sans Bold'),
     url('../public/fonts/AvitoSans-Bold.woff2') format('woff2');
-  font-weight: 700;
+  font-weight: 700 800;
   font-display: swap;
 }
 @font-face {
@@ -29,7 +29,7 @@
   src:
     local('Avito Sans Black'),
     url('../public/fonts/AvitoSans-Black.woff2') format('woff2');
-  font-weight: 700;
+  font-weight: 800;
   font-display: swap;
 }
 
@@ -256,7 +256,7 @@ textarea {
 }
 .ad-head h1 {
   font-size: 32px;
-  font-weight: 700;
+  font-weight: 800;
   letter-spacing: -0.01em;
   line-height: 1.15;
 }
@@ -358,7 +358,7 @@ textarea {
 /* Форма */
 .card {
   border-radius: var(--radius);
-  background: #fff;
+  background: var(--bg);
   box-shadow: 0 0 0 1px var(--line);
 }
 .form {
@@ -378,7 +378,7 @@ textarea {
   padding: 10px 14px;
   border-radius: 12px;
   border: 1px solid #d6d6d6;
-  background: #fff;
+  background: var(--bg);
   font-size: 16px;
   line-height: 1.5;
 }
@@ -401,7 +401,7 @@ textarea.input {
 }
 .h-xl {
   font-size: 26px;
-  font-weight: 700;
+  font-weight: 800;
 }
 .stats {
   display: flex;
@@ -409,6 +409,10 @@ textarea.input {
   gap: 16px;
   font-size: 14px;
   color: var(--text-2);
+  margin-bottom: 16px;
+  padding: 0;
+  background: transparent;
+  border-radius: 0;
 }
 .ok {
   color: #007a35;
@@ -695,7 +699,7 @@ textarea.input {
 }
 .m-title {
   font-size: 26px;
-  font-weight: 700;
+  font-weight: 800;
   margin: 0 0 16px 0;
   line-height: 1.25;
   color: var(--m-text);
@@ -723,7 +727,7 @@ textarea.input {
 
 .m-section-title {
   font-size: 22px;
-  font-weight: 700;
+  font-weight: 800;
   margin: 32px 0 16px 0;
   color: var(--m-text);
 }
@@ -767,7 +771,7 @@ textarea.input {
 }
 .m-profile-name {
   font-size: 22px;
-  font-weight: 700;
+  font-weight: 800;
   margin: 0 0 6px 0;
   display: flex;
   align-items: center;
@@ -856,7 +860,7 @@ textarea.input {
 .desktop-frame {
   width: 1000px;
   height: 75vh;
-  background: #fff;
+  background: var(--bg);
   border-radius: 12px;
   overflow: hidden;
   display: flex;
@@ -893,7 +897,7 @@ textarea.input {
   background: #27c93f;
 }
 .d-url {
-  background: #fff;
+  background: var(--bg);
   flex: 1;
   padding: 6px 16px;
   border-radius: 6px;
@@ -961,7 +965,7 @@ textarea.input {
 .d-title {
   padding: 0 32px;
   font-size: 32px;
-  font-weight: 700;
+  font-weight: 800;
   margin: 8px 0 16px;
   line-height: 1.2;
   color: #000;
@@ -1106,7 +1110,7 @@ textarea.input {
 }
 .d-price-title {
   font-size: 28px;
-  font-weight: 700;
+  font-weight: 800;
   margin: 0 0 24px;
   color: #000;
 }
@@ -1136,7 +1140,7 @@ textarea.input {
 .d-btn-green span,
 .d-btn-blue span {
   font-size: 13px;
-  font-weight: 400;
+  font-weight: 500;
   opacity: 0.9;
   margin-top: 4px;
 }
@@ -1348,4 +1352,72 @@ textarea.input {
   background: #f9f9f9;
   border-radius: 12px;
   border: 1px solid var(--line);
+}
+
+.confidence-badge {
+  background: var(--bg);
+  color: var(--text-2);
+  padding: 2px 8px;
+  border-radius: 8px;
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.parquet-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  padding: 4px 12px;
+  border-radius: 8px;
+}
+.mini-input {
+  width: 40px;
+  border: none;
+  background: transparent;
+  text-align: center;
+  font-weight: 600;
+  outline: none;
+}
+.mini-input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+}
+
+/* --- Круговая диаграмма --- */
+.donut-container {
+  display: flex;
+  justify-content: center;
+  margin: 24px 0 8px;
+}
+.donut-chart {
+  width: 140px;
+  height: 140px;
+  border-radius: 50%;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+}
+.donut-hole {
+  width: 100px;
+  height: 100px;
+  background: #fff;
+  border-radius: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+.donut-total {
+  font-size: 26px;
+  font-weight: 800;
+  color: #000;
+  line-height: 1;
+}
+.donut-label {
+  font-size: 11px;
+  color: #707070;
+  margin-top: 4px;
 }

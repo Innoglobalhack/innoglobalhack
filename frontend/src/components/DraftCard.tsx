@@ -61,7 +61,7 @@ export function DraftCard({ draft, score, onChange, onRemove, onRegenerate }: Pr
           {cat.id} {cat.name}
         </span>
         {score !== undefined && (
-          <span className="muted-dark">уверенность {score.toFixed(2).replace('.', ',')}</span>
+          <span className="confidence-badge">{Math.round(score * 100)}% совпадение</span>
         )}
       </div>
       <div className="draft-body">
@@ -101,7 +101,11 @@ export function DraftCard({ draft, score, onChange, onRemove, onRegenerate }: Pr
               {draft.title ?? <span className="muted">Заголовок не сгенерирован</span>}
             </div>
             <p className="draft-text">
-              {draft.text ?? <span className="muted">Текст не сгенерирован</span>}
+              {draft.text ? (
+                draft.text.replace(/[;,.]$/, '.')
+              ) : (
+                <span className="muted">Текст не сгенерирован</span>
+              )}
             </p>
             {regenError && (
               <div className="note-neg" style={{ padding: '8px 12px', marginBottom: '8px' }}>
@@ -110,79 +114,77 @@ export function DraftCard({ draft, score, onChange, onRemove, onRegenerate }: Pr
                 </div>
               </div>
             )}
-            <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
+            <div className="row" style={{ gap: '6px', marginTop: '8px' }}>
               <button type="button" className="btn btn-soft" onClick={() => setEditing(true)}>
                 Редактировать
               </button>
 
-              <div className="row" style={{ gap: '6px', flexShrink: 0 }}>
-                <button
-                  type="button"
-                  className="icon-btn"
-                  onClick={handleRegenerate}
-                  disabled={isRegenerating}
-                  title="Обновить текст"
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={handleRegenerate}
+                disabled={isRegenerating}
+                title="Обновить текст"
+              >
+                <svg
+                  width="18"
+                  height="18"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  className={isRegenerating ? 'spin' : ''}
                 >
-                  <svg
-                    width="18"
-                    height="18"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    className={isRegenerating ? 'spin' : ''}
-                  >
-                    <path d="M23 4v6h-6"></path>
-                    <path d="M1 20v-6h6"></path>
-                    <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
-                  </svg>
-                </button>
+                  <path d="M23 4v6h-6"></path>
+                  <path d="M1 20v-6h6"></path>
+                  <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
+                </svg>
+              </button>
 
-                <button
-                  type="button"
-                  className="icon-btn"
-                  onClick={() => setShowPreview(true)}
-                  title="Превью"
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={() => setShowPreview(true)}
+                title="Превью"
+              >
+                <svg
+                  width="18"
+                  height="18"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
                 >
-                  <svg
-                    width="18"
-                    height="18"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  >
-                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
-                    <circle cx="12" cy="12" r="3"></circle>
-                  </svg>
-                </button>
+                  <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                  <circle cx="12" cy="12" r="3"></circle>
+                </svg>
+              </button>
 
-                <button
-                  type="button"
-                  className="icon-btn"
-                  onClick={onRemove}
-                  title="Убрать"
-                  style={{ color: '#D6002A' }}
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={onRemove}
+                title="Убрать"
+                style={{ color: '#D6002A' }}
+              >
+                <svg
+                  width="18"
+                  height="18"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
                 >
-                  <svg
-                    width="18"
-                    height="18"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  >
-                    <polyline points="3 6 5 6 21 6"></polyline>
-                    <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
-                  </svg>
-                </button>
-              </div>
+                  <polyline points="3 6 5 6 21 6"></polyline>
+                  <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+                </svg>
+              </button>
             </div>
           </>
         )}
