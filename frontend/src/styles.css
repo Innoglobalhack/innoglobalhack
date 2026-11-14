@@ -29,7 +29,7 @@
   src:
     local('Avito Sans Black'),
     url('../public/fonts/AvitoSans-Black.woff2') format('woff2');
-  font-weight: 800;
+  font-weight: 700;
   font-display: swap;
 }
 
@@ -70,7 +70,7 @@ button,
 input,
 select,
 textarea {
-  font: inherit;
+  font-family: inherit;
   color: inherit;
 }
 
@@ -256,7 +256,7 @@ textarea {
 }
 .ad-head h1 {
   font-size: 32px;
-  font-weight: 800;
+  font-weight: 700;
   letter-spacing: -0.01em;
   line-height: 1.15;
 }
@@ -401,7 +401,7 @@ textarea.input {
 }
 .h-xl {
   font-size: 26px;
-  font-weight: 800;
+  font-weight: 700;
 }
 .stats {
   display: flex;
@@ -695,7 +695,7 @@ textarea.input {
 }
 .m-title {
   font-size: 26px;
-  font-weight: 800;
+  font-weight: 700;
   margin: 0 0 16px 0;
   line-height: 1.25;
   color: var(--m-text);
@@ -723,7 +723,7 @@ textarea.input {
 
 .m-section-title {
   font-size: 22px;
-  font-weight: 800;
+  font-weight: 700;
   margin: 32px 0 16px 0;
   color: var(--m-text);
 }
@@ -767,7 +767,7 @@ textarea.input {
 }
 .m-profile-name {
   font-size: 22px;
-  font-weight: 800;
+  font-weight: 700;
   margin: 0 0 6px 0;
   display: flex;
   align-items: center;
@@ -961,7 +961,7 @@ textarea.input {
 .d-title {
   padding: 0 32px;
   font-size: 32px;
-  font-weight: 800;
+  font-weight: 700;
   margin: 8px 0 16px;
   line-height: 1.2;
   color: #000;
@@ -1106,7 +1106,7 @@ textarea.input {
 }
 .d-price-title {
   font-size: 28px;
-  font-weight: 800;
+  font-weight: 700;
   margin: 0 0 24px;
   color: #000;
 }
@@ -1261,7 +1261,7 @@ textarea.input {
 }
 .stat-value {
   font-size: 28px;
-  font-weight: 800;
+  font-weight: 700;
   line-height: 1.2;
   color: #000;
 }
@@ -1304,4 +1304,48 @@ textarea.input {
   width: 50px;
   text-align: right;
   font-weight: 600;
+}
+
+.icon-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  background: var(--soft);
+  border: none;
+  cursor: pointer;
+  color: var(--text-2);
+  transition: all 0.2s;
+}
+.icon-btn:hover:not(:disabled) {
+  background: var(--soft-hover);
+  color: var(--text);
+}
+.icon-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.spin {
+  animation: spin 1s linear infinite;
+}
+@keyframes spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 20px;
+  padding: 12px;
+  background: #f9f9f9;
+  border-radius: 12px;
+  border: 1px solid var(--line);
 }

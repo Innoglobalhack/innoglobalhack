@@ -277,15 +277,7 @@ export default function App() {
       <main className="wrap layout">
         {/* ЛЕВО: объявление */}
         <section className="col col-ad">
-          <div
-            className="row"
-            style={{
-              marginBottom: '16px',
-              background: '#f9f9f9',
-              padding: '12px',
-              borderRadius: '12px',
-            }}
-          >
+          <div className="toolbar">
             <button
               type="button"
               className="btn btn-primary"
@@ -300,9 +292,15 @@ export default function App() {
             </button>
             <label
               className="btn btn-soft"
-              style={{ cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px' }}
+              style={{
+                cursor: 'pointer',
+                margin: 0,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
             >
-              📁 Загрузить файл (.json / .csv)
+              📁 Загрузить файл
               <input
                 type="file"
                 accept=".json,.csv"
@@ -313,10 +311,9 @@ export default function App() {
             <button
               type="button"
               className="btn btn-soft"
-              style={{ background: '#e6f0ff', color: '#0068b3' }}
               onClick={() => setIsBatchModalOpen(true)}
             >
-              📊 Пакетная обработка (Статистика)
+              📊 Статистика
             </button>
           </div>
           <div className="examples" aria-label="Примеры из публичного теста">
@@ -336,26 +333,55 @@ export default function App() {
               </button>
             ))}
             {parquetExamples.length > 0 && (
-              <div className="row" style={{ gap: '6px', alignItems: 'center', marginLeft: '8px' }}>
-                <input
-                  type="number"
-                  min={1}
-                  max={parquetExamples.length}
-                  value={testNumber}
-                  onChange={(e) => setTestNumber(e.target.value)}
-                  className="input"
-                  style={{ width: '64px', minHeight: '36px', padding: '0 8px', fontSize: '14px' }}
-                  title="Номер теста"
-                />
-                <button
-                  type="button"
-                  className="chip-btn"
-                  onClick={loadParquetByNumber}
-                  title="Загрузить тест по номеру"
+              <div className="row" style={{ gap: '8px', alignItems: 'center', marginLeft: '8px' }}>
+                <span className="muted small">База:</span>
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    background: '#fff',
+                    border: '1px solid #d6d6d6',
+                    borderRadius: '8px',
+                    overflow: 'hidden',
+                  }}
                 >
-                  Загрузить
-                </button>
-                <span className="muted small">из {parquetExamples.length}</span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={parquetExamples.length}
+                    value={testNumber}
+                    onChange={(e) => setTestNumber(e.target.value)}
+                    style={{
+                      width: '48px',
+                      border: 'none',
+                      padding: '6px 8px',
+                      fontSize: '14px',
+                      outline: 'none',
+                      textAlign: 'center',
+                    }}
+                    title="Номер теста"
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') loadParquetByNumber();
+                    }}
+                  />
+                  <button
+                    type="button"
+                    onClick={loadParquetByNumber}
+                    style={{
+                      border: 'none',
+                      background: '#f2f1f0',
+                      padding: '6px 12px',
+                      cursor: 'pointer',
+                      borderLeft: '1px solid #d6d6d6',
+                      fontSize: '14px',
+                      fontWeight: 500,
+                      color: '#000',
+                    }}
+                  >
+                    ОК
+                  </button>
+                </div>
+                <span className="muted small">/ {parquetExamples.length}</span>
 
                 <button
                   type="button"
@@ -364,7 +390,7 @@ export default function App() {
                   onClick={loadRandomParquetExample}
                   title="Загрузит случайное объявление из Parquet-файла"
                 >
-                  🎲 Случайный
+                  🎲 Рандом
                 </button>
               </div>
             )}
@@ -504,15 +530,6 @@ export default function App() {
                 ) : (
                   <p className="description">{description}</p>
                 )}
-              </div>
-
-              <div className="row wrap-row" aria-label="Легенда">
-                {MC_IDS.filter((id) => id !== 101).map((id) => (
-                  <span key={id} className="chip">
-                    <span className="dot" style={{ background: CATEGORIES[id].color }} />
-                    {id} {CATEGORIES[id].short}
-                  </span>
-                ))}
               </div>
             </>
           )}
