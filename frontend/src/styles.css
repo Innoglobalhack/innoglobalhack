@@ -583,7 +583,7 @@ textarea.input {
 .preview-close {
   margin-left: auto;
   background: transparent !important;
-  font-size: 24px;
+  font-size: 32px;
   padding: 0 8px !important;
 }
 
@@ -647,6 +647,7 @@ textarea.input {
 .m-scroll-area {
   flex: 1;
   overflow-y: auto;
+  overflow-x: hidden;
   padding-bottom: 90px; /* Отступ под кнопки */
 }
 .m-scroll-area::-webkit-scrollbar {
@@ -689,6 +690,8 @@ textarea.input {
 
 .m-content {
   padding: 24px 16px;
+  min-width: 0;
+  max-width: 100%;
 }
 .m-title {
   font-size: 26px;
@@ -696,6 +699,8 @@ textarea.input {
   margin: 0 0 16px 0;
   line-height: 1.25;
   color: var(--m-text);
+  overflow-wrap: break-word;
+  word-break: break-word;
 }
 .m-rating-row {
   display: flex;
@@ -804,6 +809,8 @@ textarea.input {
   line-height: 1.5;
   color: var(--m-text);
   white-space: pre-line;
+  overflow-wrap: break-word;
+  word-break: break-word;
 }
 .m-more {
   color: var(--m-text);
@@ -897,6 +904,7 @@ textarea.input {
 .d-page {
   flex: 1;
   overflow-y: auto;
+  overflow-x: hidden;
   padding: 0;
 }
 .d-page::-webkit-scrollbar {
@@ -957,6 +965,8 @@ textarea.input {
   margin: 8px 0 16px;
   line-height: 1.2;
   color: #000;
+  overflow-wrap: break-word;
+  word-break: break-word;
 }
 .d-fav-btn {
   margin: 0 32px 24px;
@@ -972,11 +982,13 @@ textarea.input {
   display: flex;
   gap: 32px;
   padding: 0 32px 32px;
+  min-width: 0;
 }
 
 /* Левая колонка */
 .d-main {
   flex: 1;
+  min-width: 0;
 }
 .d-photo-main {
   width: 100%;
@@ -1077,6 +1089,8 @@ textarea.input {
   line-height: 1.6;
   color: #333;
   white-space: pre-line;
+  overflow-wrap: break-word;
+  word-break: break-word;
 }
 .d-more {
   color: #000;
