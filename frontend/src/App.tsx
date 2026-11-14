@@ -6,6 +6,8 @@ import { CATEGORIES, MC_IDS } from './data/categories';
 import examplesRaw from './data/examples.json';
 import { HighlightedText } from './components/HighlightedText';
 import { DraftCard } from './components/DraftCard';
+import { PreviewModal } from './components/PreviewModal';
+import { getAdPhotos } from './data/photos';
 
 interface Example {
   title: string;
@@ -79,7 +81,14 @@ export default function App() {
   const [drafts, setDrafts] = useState<Draft[]>([]);
   const [ms, setMs] = useState<number | null>(null);
   const [processedText, setProcessedText] = useState('');
+  const [activePhotoIdx, setActivePhotoIdx] = useState(0);
+  const [showAdPreview, setShowAdPreview] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
+
+  const adPhotos = useMemo(
+    () => getAdPhotos(title, description, mcId),
+    [title, description, mcId]
+  );
 
   const loadExample = (ex: Example) => {
     setTitle(ex.title);
@@ -90,6 +99,7 @@ export default function App() {
     setStatus('idle');
     setResult(null);
     setDrafts([]);
+    setActivePhotoIdx(0);
   };
 
   const run = async () => {
@@ -259,31 +269,52 @@ export default function App() {
                   <button type="button" className="link-btn" onClick={() => setEditing(true)}>
                     Изменить объявление
                   </button>
+                  <button type="button" className="link-btn" onClick={() => setShowAdPreview(true)}>
+                    Превью объявления
+                  </button>
                 </div>
               </div>
 
-              <div className="gallery" aria-hidden="true">
+              <div className="gallery">
                 <div className="photo">
-                  <svg
-                    width="40"
-                    height="40"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="#A0A0A0"
-                    strokeWidth="1.6"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  >
-                    <rect x="3" y="5" width="18" height="14" rx="2" />
-                    <circle cx="9" cy="10" r="2" />
-                    <path d="M21 16l-5-5-8 8" />
-                  </svg>
-                  <span>Фото из объявления</span>
+                  {adPhotos[activePhotoIdx] ? (
+                    <img
+                      src={adPhotos[activePhotoIdx]}
+                      alt={title || 'Фото из объявления'}
+                      className="photo-img"
+                    />
+                  ) : (
+                    <>
+                      <svg
+                        width="40"
+                        height="40"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="#A0A0A0"
+                        strokeWidth="1.6"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      >
+                        <rect x="3" y="5" width="18" height="14" rx="2" />
+                        <circle cx="9" cy="10" r="2" />
+                        <path d="M21 16l-5-5-8 8" />
+                      </svg>
+                      <span>Фото из объявления</span>
+                    </>
+                  )}
                 </div>
                 <div className="thumbs">
-                  <div className="thumb active" />
-                  <div className="thumb" />
-                  <div className="thumb" />
+                  {adPhotos.map((src, idx) => (
+                    <button
+                      key={idx}
+                      type="button"
+                      className={`thumb ${idx === activePhotoIdx ? 'active' : ''}`}
+                      onClick={() => setActivePhotoIdx(idx)}
+                      aria-label={`Выбрать фото ${idx + 1}`}
+                    >
+                      <img src={src} alt="" className="thumb-img" />
+                    </button>
+                  ))}
                 </div>
               </div>
 
@@ -471,6 +502,14 @@ export default function App() {
           )}
         </section>
       </main>
+
+      {showAdPreview && (
+        <PreviewModal
+          draft={{ mcId, title: title || 'Без заголовка', text: description }}
+          photos={adPhotos}
+          onClose={() => setShowAdPreview(false)}
+        />
+      )}
     </>
   );
 }

@@ -276,6 +276,15 @@ textarea {
   justify-content: center;
   color: var(--muted);
   font-size: 14px;
+  overflow: hidden;
+  position: relative;
+}
+.photo-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  border-radius: var(--radius);
 }
 .thumbs {
   display: flex;
@@ -286,9 +295,25 @@ textarea {
   flex: 1;
   border-radius: 12px;
   background: var(--soft);
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  overflow: hidden;
+  display: block;
+  position: relative;
+  transition: transform 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease;
+}
+.thumb:hover {
+  opacity: 0.9;
 }
 .thumb.active {
-  box-shadow: inset 0 0 0 2px var(--blue);
+  box-shadow: 0 0 0 2px var(--blue);
+}
+.thumb-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
 }
 .section {
   display: flex;
@@ -634,6 +659,26 @@ textarea.input {
   justify-content: center;
   position: relative;
   transition: background 0.3s;
+  overflow: hidden;
+}
+.m-photo-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.m-photo-counter {
+  position: absolute;
+  bottom: 12px;
+  right: 12px;
+  background: rgba(0, 0, 0, 0.65);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 12px;
+  pointer-events: none;
+  backdrop-filter: blur(4px);
 }
 .m-play-btn {
   position: absolute;
@@ -938,6 +983,15 @@ textarea.input {
   display: flex;
   align-items: center;
   justify-content: center;
+  position: relative;
+  overflow: hidden;
+}
+.d-photo-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  border-radius: 12px;
 }
 .d-thumbnails {
   display: flex;
@@ -950,9 +1004,23 @@ textarea.input {
   background: #e0e0e0;
   border-radius: 8px;
   cursor: pointer;
+  border: none;
+  padding: 0;
+  overflow: hidden;
+  display: block;
+  transition: outline 0.15s ease, opacity 0.15s ease;
+}
+.d-thumb:hover {
+  opacity: 0.85;
 }
 .d-thumb.active {
   outline: 2px solid #000;
+}
+.d-thumb-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
 }
 
 .d-section-title {
