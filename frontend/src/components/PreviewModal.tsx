@@ -118,11 +118,7 @@ export function PreviewModal({ draft, photos: propsPhotos, onClose }: Props) {
                 title={photos.length > 1 ? 'Нажмите, чтобы переключить фото' : undefined}
               >
                 {currentPhoto ? (
-                  <img
-                    src={currentPhoto}
-                    alt={draft.title || cat.name}
-                    className="m-photo-img"
-                  />
+                  <img src={currentPhoto} alt={draft.title || cat.name} className="m-photo-img" />
                 ) : null}
                 {photos.length > 1 && (
                   <span className="m-photo-counter">

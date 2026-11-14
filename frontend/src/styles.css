@@ -301,7 +301,10 @@ textarea {
   overflow: hidden;
   display: block;
   position: relative;
-  transition: transform 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease;
+  transition:
+    transform 0.15s ease,
+    box-shadow 0.15s ease,
+    opacity 0.15s ease;
 }
 .thumb:hover {
   opacity: 0.9;
@@ -1008,7 +1011,9 @@ textarea.input {
   padding: 0;
   overflow: hidden;
   display: block;
-  transition: outline 0.15s ease, opacity 0.15s ease;
+  transition:
+    outline 0.15s ease,
+    opacity 0.15s ease;
 }
 .d-thumb:hover {
   opacity: 0.85;

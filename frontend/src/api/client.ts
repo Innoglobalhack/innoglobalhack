@@ -9,6 +9,12 @@ export interface Timed<T> {
   ms: number;
 }
 
+export interface DatasetRow {
+  title?: string;
+  description?: string;
+  categories?: string[];
+}
+
 export async function processAd(
   req: ProcessRequest,
   signal?: AbortSignal
@@ -55,4 +61,17 @@ export async function regenerateDraft(description: string, mcId: McId): Promise<
   }
 
   return (await res.json()) as Draft;
+}
+
+export async function fetchDataset(): Promise<DatasetRow[]> {
+  if (USE_MOCK) {
+    return [];
+  }
+
+  const res = await fetch(`${API_URL}/dataset`);
+  if (!res.ok) {
+    throw new Error(`Не удалось загрузить датасет: ${res.status}`);
+  }
+
+  return (await res.json()) as DatasetRow[];
 }

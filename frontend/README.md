@@ -52,7 +52,7 @@ npm run format         # автоформатирование через Prettie
 - `src/App.tsx` — экран: объявление слева, черновики справа, сравнение с эталоном (TP/FP/FN) для примеров, JSON-ответ.
 - `src/components/HighlightedText.tsx` — подсветка цитат `evidence`/`rejected` в тексте.
 - `src/components/DraftCard.tsx` — карточка черновика с редактированием.
-- `src/data/examples.json` — 6 объявлений из `public-test-dataset.parquet` с эталонными категориями.
+- `src/data/examples.json` — 6 объявлений из `data/public-test-dataset.parquet` с эталонными категориями.
 - `src/data/categories.ts` — микрокатегории 101–106 и их цвета.
 
 ## Шрифт и логотип
