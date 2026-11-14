@@ -17,6 +17,14 @@ class Settings(BaseSettings):
     llm_timeout_s: float = 60.0
     # gpt-oss: low | medium | high; пусто — не передавать
     llm_reasoning_effort: str = "low"
+    # Qwen3: отключить рассуждения (chat_template_kwargs.enable_thinking=false)
+    llm_disable_thinking: bool = False
+    # сколько символов исходника класть в промпт; для моделей с коротким контекстом — меньше
+    llm_max_source_chars: int = 6000
+
+    # rules — правила; model — дообученный энкодер из model_dir (экспорт ml/src/export.py)
+    classifier: str = "model"
+    model_dir: str = "models/tiny2-lora16"
 
     cors_origins: list[str] = ["http://localhost:5173", "http://localhost:8080"]
 
