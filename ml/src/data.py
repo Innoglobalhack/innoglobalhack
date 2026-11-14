@@ -7,8 +7,8 @@ from pathlib import Path
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[2]  # корень репозитория
-TRAIN_PATH = ROOT / "public-train-annotated.jsonl"
-TEST_PATH = ROOT / "public-test-dataset.parquet"
+TRAIN_PATH = ROOT / "data/public-train-annotated.jsonl"
+TEST_PATH = ROOT / "data/public-test-dataset.parquet"
 
 CATEGORIES: dict[int, str] = {
     101: "Ремонт под ключ",

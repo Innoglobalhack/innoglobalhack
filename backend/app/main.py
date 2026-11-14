@@ -1,10 +1,13 @@
 import asyncio
 import hashlib
+import json
 import logging
 import time
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 import httpx
+import pandas as pd
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -20,6 +23,12 @@ NEGATION_REASON = "Отрицание: исполнитель не оказыв�
 logger = logging.getLogger(__name__)
 logging.basicConfig(level=logging.INFO)
 _CACHE: dict[str, ProcessResponse] = {}
+_DATASET_CACHE: list[dict] | None = None
+_possible_paths = [
+    Path(__file__).resolve().parents[2] / "data" / "public-test-dataset.parquet",
+    Path("/app/data/public-test-dataset.parquet"),
+]
+DATA_PATH = next((p for p in _possible_paths if p.exists()), _possible_paths[0])
 
 
 def _make_cache_key(description: str, mc_id: int) -> str:
@@ -52,6 +61,28 @@ def health() -> dict[str, str]:
 @app.get("/categories")
 def categories() -> dict[int, str]:
     return CATEGORIES
+
+
+@app.get("/dataset")
+def get_dataset():
+    global _DATASET_CACHE
+    if _DATASET_CACHE is not None:
+        return _DATASET_CACHE
+
+    if not DATA_PATH.exists():
+        logger.error(f"Датасет не найден по пути: {DATA_PATH}")
+        raise HTTPException(status_code=404, detail="Файл датасета не найден на сервере")
+
+    try:
+        df = pd.read_parquet(DATA_PATH)
+        json_str = df.to_json(orient="records")
+        _DATASET_CACHE = json.loads(json_str)
+
+        logger.info(f"Датасет успешно загружен: {len(_DATASET_CACHE)} записей")
+        return _DATASET_CACHE
+    except Exception as e:
+        logger.exception("Ошибка при чтении parquet файла")
+        raise HTTPException(status_code=500, detail=str(e)) from e
 
 
 @app.post("/process", response_model=ProcessResponse)
