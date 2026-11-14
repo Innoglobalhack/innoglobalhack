@@ -1,11 +1,4 @@
-import type {
-  Draft,
-  Evidence,
-  ProcessRequest,
-  ProcessResponse,
-  Rejection,
-  TargetMcId,
-} from './types';
+import type { Draft, Evidence, ProcessRequest, ProcessResponse, TargetMcId } from './types';
 import { CATEGORIES } from '../data/categories';
 
 /**
@@ -59,7 +52,6 @@ export async function mockProcess(req: ProcessRequest): Promise<ProcessResponse>
 
   const sentences = splitSentences(req.description);
   const evidence: Evidence[] = [];
-  const rejected: Rejection[] = [];
   const support = new Map<TargetMcId, string[]>();
 
   for (const [idStr, rx] of Object.entries(RULES)) {
@@ -74,11 +66,6 @@ export async function mockProcess(req: ProcessRequest): Promise<ProcessResponse>
         .map((m) => clauseAround(s, m.index ?? 0))
         .find((c) => NEGATION.test(c));
       if (negated) {
-        rejected.push({
-          mcId: id,
-          quote: negated.trim(),
-          reason: 'Отрицание: исполнитель не оказывает эту услугу',
-        });
         continue;
       }
       for (const m of matches) {
@@ -110,7 +97,6 @@ export async function mockProcess(req: ProcessRequest): Promise<ProcessResponse>
   return {
     drafts,
     evidence,
-    rejected: rejected.filter((r) => !accepted.has(r.mcId)),
     scores,
   };
 }

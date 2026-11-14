@@ -26,13 +26,12 @@ def test_task_example():
     assert resp["drafts"][0]["title"] and resp["drafts"][0]["text"]
 
 
-def test_negation_is_rejected():
+def test_negation_is_ignored():
     desc = (
         "Делаем штукатурку стен по маякам. Электромонтаж не выполняем — по электрике порекомендуем знакомых мастеров."
     )
     resp = post(desc)
     assert ids(resp) == [102]
-    assert [r["mcId"] for r in resp["rejected"]] == [105]
 
 
 def test_source_category_excluded():
@@ -81,3 +80,26 @@ def test_drafts_never_contain_source_or_101():
     resp = post("Ремонт под ключ, сантехника, электрика.", mc_id=101)
     ids1 = [d["mcId"] for d in resp["drafts"]]
     assert 101 not in ids1
+
+
+def test_regenerate_endpoint():
+    desc = "Делаем штукатурку стен по маякам."
+    r = client.post("/regenerate", json={"description": desc, "mcId": 102})
+    assert r.status_code == 200, r.text
+    data = r.json()
+    assert data["mcId"] == 102
+    assert data["title"] is not None
+
+    r_404 = client.post("/regenerate", json={"description": "Ничего нет", "mcId": 102})
+    assert r_404.status_code == 404
+
+
+def test_caching_works():
+    desc = "Уникальный текст для проверки кэша: штукатурка стен."
+
+    resp1 = post(desc, mc_id=101)
+    assert "cached" not in resp1["meta"]["classifier"]
+
+    resp2 = post(desc, mc_id=101)
+    assert "cached" in resp2["meta"]["classifier"]
+    assert "cached" in resp2["meta"]["generator"]

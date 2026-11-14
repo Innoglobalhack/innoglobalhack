@@ -25,12 +25,6 @@ class Evidence(BaseModel):
     quote: str
 
 
-class Rejection(BaseModel):
-    mcId: McId
-    quote: str
-    reason: str
-
-
 class Meta(BaseModel):
     classifier: str
     generator: str
@@ -41,6 +35,5 @@ class ProcessResponse(BaseModel):
     drafts: list[Draft]
     # Необязательные поля для интерфейса — не входят в контракт оценки.
     evidence: list[Evidence] = Field(default_factory=list)
-    rejected: list[Rejection] = Field(default_factory=list)
     scores: dict[int, float] = Field(default_factory=dict)
     meta: Meta | None = None

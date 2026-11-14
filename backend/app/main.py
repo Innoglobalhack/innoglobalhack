@@ -16,7 +16,7 @@ from app.config import settings
 from app.pipeline import rules
 from app.pipeline.generator import generate, llm_enabled
 from app.postprocess import sanitize_drafts
-from app.schemas import Draft, Evidence, Meta, ProcessRequest, ProcessResponse, Rejection
+from app.schemas import Draft, Evidence, Meta, ProcessRequest, ProcessResponse
 
 NEGATION_REASON = "Отрицание: исполнитель не оказывает эту услугу"
 
@@ -112,7 +112,6 @@ async def process(req: ProcessRequest) -> ProcessResponse:
     response = ProcessResponse(
         drafts=drafts,
         evidence=[Evidence(mcId=d.mc_id, quote=q) for d in dets for q in d.quotes],
-        rejected=[Rejection(mcId=mc, quote=q, reason=NEGATION_REASON) for mc, q in result.rejected],
         meta=Meta(
             classifier="rules",
             generator="llm" if llm_enabled() else "extractive",

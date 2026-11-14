@@ -400,11 +400,7 @@ export default function App() {
               <div className="section">
                 <h2>Описание</h2>
                 {showHighlights ? (
-                  <HighlightedText
-                    text={description}
-                    evidence={result?.evidence}
-                    rejected={result?.rejected}
-                  />
+                  <HighlightedText text={description} evidence={result?.evidence} />
                 ) : (
                   <p className="description">{description}</p>
                 )}
@@ -418,32 +414,6 @@ export default function App() {
                   </span>
                 ))}
               </div>
-
-              {showHighlights &&
-                result?.rejected?.map((r, i) => (
-                  <div key={i} className="note-neg">
-                    <svg
-                      width="22"
-                      height="22"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="#D6002A"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      aria-hidden="true"
-                    >
-                      <circle cx="12" cy="12" r="9" />
-                      <path d="M5.6 5.6l12.8 12.8" />
-                    </svg>
-                    <div>
-                      <div className="bold">{CATEGORIES[r.mcId].name}: не предложено</div>
-                      <div className="small text-2">
-                        «{r.quote}». {r.reason}.
-                      </div>
-                    </div>
-                  </div>
-                ))}
             </>
           )}
         </section>
