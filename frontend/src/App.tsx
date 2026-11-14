@@ -1,9 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
-import type { Draft, McId, ProcessResponse } from './api/types';
-import { isMcId, parseMcId } from './api/types';
+import type { Draft, McId, ProcessResponse, TargetMcId } from './api/types';
+import { parseMcId } from './api/types';
 import { processAd, regenerateDraft, fetchDataset } from './api/client';
 import { CATEGORIES, MC_IDS } from './data/categories';
-import examplesRaw from './data/examples.json';
 import { HighlightedText } from './components/HighlightedText';
 import { DraftCard } from './components/DraftCard';
 import { PreviewModal } from './components/PreviewModal';
@@ -25,48 +24,6 @@ const CATEGORY_NAME_TO_ID: Record<string, McId> = {
   Электрика: 105,
   'Поклейка обоев и малярные работы': 106,
 };
-
-function parseExamples(raw: unknown): Example[] {
-  if (!Array.isArray(raw)) return [];
-  const out: Example[] = [];
-  for (const [idx, item] of raw.entries()) {
-    if (!item || typeof item !== 'object') {
-      console.warn(`Example ${idx}: not an object`);
-      continue;
-    }
-    if (!('title' in item) || typeof item.title !== 'string') {
-      console.warn(`Example ${idx}: missing or invalid title`);
-      continue;
-    }
-    if (!('description' in item) || typeof item.description !== 'string') {
-      console.warn(`Example ${idx}: missing or invalid description`);
-      continue;
-    }
-    if (!('mcId' in item) || !isMcId(item.mcId)) {
-      console.warn(`Example ${idx}: missing or invalid mcId`);
-      continue;
-    }
-    if (!('expected' in item) || !Array.isArray(item.expected)) {
-      console.warn(`Example ${idx}: missing or invalid expected`);
-      continue;
-    }
-    const expected: unknown[] = item.expected;
-    if (!expected.every(isMcId)) {
-      console.warn(`Example ${idx}: expected contains invalid mcId values`, expected);
-      continue;
-    }
-
-    out.push({
-      title: item.title,
-      description: item.description,
-      mcId: item.mcId,
-      expected: expected as McId[],
-    });
-  }
-  return out;
-}
-
-const EXAMPLES = parseExamples(examplesRaw as unknown);
 
 const MANUAL_EXAMPLE: Example = {
   title: 'Ремонт квартир под ключ',
@@ -107,9 +64,19 @@ export default function App() {
   const [showAdPreview, setShowAdPreview] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
   const [parquetExamples, setParquetExamples] = useState<Example[]>([]);
-  const [testNumber, setTestNumber] = useState('1');
+  const [isParquetSource, setIsParquetSource] = useState(false);
+  const [testInput, setTestInput] = useState('1'); // То, что введено в поле
+  const [activeParquetTest, setActiveParquetTest] = useState<string | null>(null); // То, что реально загружено
   const [isBatchModalOpen, setIsBatchModalOpen] = useState(false);
   const [approvedDrafts, setApprovedDrafts] = useState<Set<McId>>(new Set());
+  const [batchInitialData, setBatchInitialData] = useState<
+    | {
+        description: string;
+        mcId: number;
+        expected: TargetMcId[];
+      }[]
+    | null
+  >(null);
 
   useEffect(() => {
     fetchDataset()
@@ -136,7 +103,7 @@ export default function App() {
 
   const adPhotos = useMemo(() => getAdPhotos(title, description, mcId), [title, description, mcId]);
 
-  const loadExample = (ex: Example) => {
+  const loadExample = (ex: Example, fromParquet = false) => {
     setTitle(ex.title);
     setDescription(ex.description);
     setMcId(ex.mcId);
@@ -147,21 +114,31 @@ export default function App() {
     setDrafts([]);
     setActivePhotoIdx(0);
     setApprovedDrafts(new Set());
+    setIsParquetSource(fromParquet);
+    if (!fromParquet) {
+      setActiveParquetTest(null);
+    }
   };
 
   const loadRandomParquetExample = () => {
     if (parquetExamples.length === 0) return;
     const randomIndex = Math.floor(Math.random() * parquetExamples.length);
-    loadExample(parquetExamples[randomIndex]);
+    const numStr = String(randomIndex + 1);
+
+    setTestInput(numStr);
+    setActiveParquetTest(numStr);
+    loadExample(parquetExamples[randomIndex], true);
   };
 
   const loadParquetByNumber = () => {
-    const num = parseInt(testNumber, 10);
+    const num = parseInt(testInput, 10); // Берем из testInput
     if (isNaN(num) || num < 1 || num > parquetExamples.length) {
       alert(`Введите число от 1 до ${parquetExamples.length}`);
       return;
     }
-    loadExample(parquetExamples[num - 1]);
+
+    setActiveParquetTest(String(num));
+    loadExample(parquetExamples[num - 1], true);
   };
 
   const run = async () => {
@@ -247,7 +224,10 @@ export default function App() {
               : { title: 'Без названия', description: line.trim() };
           });
         } else {
-          alert('Поддерживаются только .json, .jsonl, .csv, .parquet');
+          alert(
+            'Поддерживаются только текстовые форматы: .json, .jsonl, .csv. ' +
+              'Для загрузки .parquet используйте кнопку "Статистика".'
+          );
           return;
         }
 
@@ -261,6 +241,8 @@ export default function App() {
           setDescription(items[0].description);
           setMcId(items[0].mcId || 101);
           setEditing(true);
+          setIsParquetSource(false);
+          setActiveParquetTest(null);
           return;
         }
 
@@ -269,6 +251,12 @@ export default function App() {
             `В файле ${items.length} объявлений. Открыть окно пакетной обработки со статистикой?`
           )
         ) {
+          const mappedItems = items.map((i) => ({
+            description: i.description,
+            mcId: i.mcId || 101,
+            expected: [] as TargetMcId[],
+          }));
+          setBatchInitialData(mappedItems);
           setIsBatchModalOpen(true);
         }
       } catch {
@@ -362,7 +350,7 @@ export default function App() {
               Загрузить
               <input
                 type="file"
-                accept=".json,.jsonl,.csv,.parquet"
+                accept=".json,.jsonl,.csv"
                 style={{ display: 'none' }}
                 onChange={handleFileUpload}
               />
@@ -417,32 +405,17 @@ export default function App() {
                 🛡️ Инъекция
               </button>
             </div>
-            <div className="row" style={{ gap: '4px', alignItems: 'center', marginLeft: '8px' }}>
-              <span className="muted small">Тесты:</span>
-              {EXAMPLES.map((_, i) => (
-                <button
-                  key={i}
-                  type="button"
-                  className="chip-btn"
-                  style={{ padding: '0 10px', minHeight: '28px', fontSize: '13px' }}
-                  onClick={() => loadExample(EXAMPLES[i])}
-                  title={`Загрузить тест ${i + 1}`}
-                >
-                  {i + 1}
-                </button>
-              ))}
-            </div>
 
             {/* Правая группа: Parquet */}
             {parquetExamples.length > 0 && (
               <div className="dataset-controls" style={{ marginLeft: 'auto' }}>
-                <span className="muted small">База:</span>
+                <span className="muted small">Тест:</span>
                 <input
                   type="number"
                   min={1}
                   max={parquetExamples.length}
-                  value={testNumber}
-                  onChange={(e) => setTestNumber(e.target.value)}
+                  value={testInput}
+                  onChange={(e) => setTestInput(e.target.value)}
                   className="dataset-input"
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') loadParquetByNumber();
@@ -513,7 +486,11 @@ export default function App() {
                 id="ad-title"
                 className="input"
                 value={title}
-                onChange={(e) => setTitle(e.target.value)}
+                onChange={(e) => {
+                  setTitle(e.target.value);
+                  setIsParquetSource(false);
+                  setActiveParquetTest(null);
+                }}
               />
               <label htmlFor="ad-mc" className="label">
                 Текущая микрокатегория
@@ -546,6 +523,8 @@ export default function App() {
                 onChange={(e) => {
                   setDescription(e.target.value);
                   setExpected(null);
+                  setIsParquetSource(false);
+                  setActiveParquetTest(null);
                 }}
               />
               <div className="row">
@@ -561,7 +540,12 @@ export default function App() {
             <>
               <div className="ad-head">
                 <h1>{title || 'Без заголовка'}</h1>
-                <div className="row" style={{ gap: '8px' }}>
+                <div className="row" style={{ gap: '8px', alignItems: 'center' }}>
+                  {isParquetSource && activeParquetTest && (
+                    <span className="chip chip-dark" style={{ background: '#0068b3' }}>
+                      Тест из базы #{activeParquetTest}
+                    </span>
+                  )}
                   <button
                     type="button"
                     className="btn btn-soft"
@@ -892,7 +876,15 @@ export default function App() {
           onClose={() => setShowAdPreview(false)}
         />
       )}
-      {isBatchModalOpen && <BatchProcessModal onClose={() => setIsBatchModalOpen(false)} />}
+      {isBatchModalOpen && (
+        <BatchProcessModal
+          onClose={() => {
+            setIsBatchModalOpen(false);
+            setBatchInitialData(null);
+          }}
+          initialData={batchInitialData}
+        />
+      )}
     </>
   );
 }

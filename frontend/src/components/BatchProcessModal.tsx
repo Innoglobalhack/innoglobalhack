@@ -1,4 +1,4 @@
-import { useState, useRef, ChangeEvent } from 'react';
+import { useState, useRef, useEffect, ChangeEvent } from 'react';
 import type { McId, TargetMcId, Draft } from '../api/types';
 import { processAd } from '../api/client';
 import { parquetReadObjects } from 'hyparquet';
@@ -6,6 +6,7 @@ import { CATEGORIES } from '../data/categories';
 
 interface Props {
   onClose: () => void;
+  initialData?: { description: string; mcId: number; expected: TargetMcId[] }[] | null;
 }
 
 interface Stats {
@@ -39,26 +40,100 @@ interface JsonRow {
   found_microcategories?: { mcId: TargetMcId }[];
 }
 
-export function BatchProcessModal({ onClose }: Props) {
+export function BatchProcessModal({ onClose, initialData }: Props) {
   const [status, setStatus] = useState<'idle' | 'loading' | 'done'>('idle');
   const [progress, setProgress] = useState(0);
   const [stats, setStats] = useState<Stats | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [resultsData, setResultsData] = useState<BatchResult[]>([]);
 
-  const handleFile = async (e: ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  const processItems = async (
+    items: { description: string; mcId: number; expected: TargetMcId[] }[]
+  ) => {
+    if (!items || items.length === 0) return;
 
     setStatus('loading');
     setProgress(0);
     const startTime = performance.now();
 
+    const currentStats: Stats = {
+      total: items.length,
+      processed: 0,
+      found: 0,
+      empty: 0,
+      errors: 0,
+      categories: { 102: 0, 103: 0, 104: 0, 105: 0, 106: 0 },
+      timeMs: 0,
+      tp: 0,
+      fp: 0,
+      fn: 0,
+      f1Score: 0,
+    };
+
+    const results: BatchResult[] = [];
+
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i];
+      try {
+        const { data } = await processAd({
+          description: item.description,
+          mcId: item.mcId as McId,
+        });
+
+        currentStats.processed++;
+        const predIds = data.drafts.map((d) => d.mcId);
+        const expectedIds = item.expected;
+
+        if (expectedIds.length > 0) {
+          const truePositives = predIds.filter((id) => expectedIds.includes(id)).length;
+          currentStats.tp += truePositives;
+          currentStats.fp += predIds.length - truePositives;
+          currentStats.fn += expectedIds.filter((id) => !predIds.includes(id)).length;
+        }
+        if (data.drafts.length > 0) {
+          currentStats.found++;
+          data.drafts.forEach((d) => {
+            if (currentStats.categories[d.mcId] !== undefined) {
+              currentStats.categories[d.mcId]++;
+            }
+          });
+          results.push({ index: i + 1, description: item.description, drafts: data.drafts });
+        } else {
+          currentStats.empty++;
+        }
+      } catch {
+        currentStats.errors++;
+      }
+
+      if (i % Math.max(1, Math.floor(items.length / 100)) === 0) {
+        setProgress(Math.round(((i + 1) / items.length) * 100));
+      }
+    }
+
+    currentStats.timeMs = Math.round(performance.now() - startTime);
+    const denom = 2 * currentStats.tp + currentStats.fp + currentStats.fn;
+    currentStats.f1Score = denom === 0 ? 0 : (2 * currentStats.tp) / denom;
+
+    setStats(currentStats);
+    setResultsData(results);
+    setStatus('done');
+  };
+
+  useEffect(() => {
+    if (initialData && initialData.length > 0) {
+      Promise.resolve().then(() => processItems(initialData));
+    }
+  }, [initialData]);
+
+  // 3. ОБРАБОТКА ФАЙЛА (ТЕПЕРЬ ПРОСТО ПАРСИТ И ВЫЗЫВАЕТ PROCESS_ITEMS)
+  const handleFile = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
     try {
       const text = await file.text();
       let items: { description: string; mcId: number; expected: TargetMcId[] }[] = [];
 
-      // 0. Парсим Parquet
       if (file.name.endsWith('.parquet')) {
         const arrayBuffer = await file.arrayBuffer();
         const data = await parquetReadObjects({ file: arrayBuffer });
@@ -73,15 +148,9 @@ export function BatchProcessModal({ onClose }: Props) {
             .map((cName) => catNameToId[cName])
             .filter((id): id is TargetMcId => id !== undefined);
 
-          return {
-            description: row.description || '',
-            mcId: 101,
-            expected,
-          };
+          return { description: row.description || '', mcId: 101, expected };
         });
-      }
-      // 1. Парсим JSONL (построчно)
-      if (file.name.endsWith('.jsonl')) {
+      } else if (file.name.endsWith('.jsonl')) {
         const lines = text.split('\n').filter((l) => l.trim());
         items = lines.map((line) => {
           const obj = JSON.parse(line);
@@ -91,9 +160,7 @@ export function BatchProcessModal({ onClose }: Props) {
             expected: (obj.found_microcategories || []).map((m: { mcId: TargetMcId }) => m.mcId),
           };
         });
-      }
-      // 2. Парсим обычный JSON (массив или объект)
-      else if (file.name.endsWith('.json')) {
+      } else if (file.name.endsWith('.json')) {
         const parsed = JSON.parse(text);
         const arr = Array.isArray(parsed) ? parsed : [parsed];
         items = (arr as JsonRow[]).map((obj) => ({
@@ -101,9 +168,7 @@ export function BatchProcessModal({ onClose }: Props) {
           mcId: obj.mcId || 101,
           expected: (obj.found_microcategories || []).map((m) => m.mcId),
         }));
-      }
-      // 3. Парсим CSV
-      else if (file.name.endsWith('.csv')) {
+      } else if (file.name.endsWith('.csv')) {
         const lines = text.split(/\r?\n/).filter((l) => l.trim());
         const startIdx = lines[0].toLowerCase().includes('title') ? 1 : 0;
         items = lines.slice(startIdx).map((line) => {
@@ -114,69 +179,14 @@ export function BatchProcessModal({ onClose }: Props) {
             expected: [],
           };
         });
+      } else {
+        alert('Неизвестный формат файла');
+        setStatus('idle');
+        return;
       }
 
-      const currentStats: Stats = {
-        total: items.length,
-        processed: 0,
-        found: 0,
-        empty: 0,
-        errors: 0,
-        categories: { 102: 0, 103: 0, 104: 0, 105: 0, 106: 0 },
-        timeMs: 0,
-        tp: 0,
-        fp: 0,
-        fn: 0,
-        f1Score: 0,
-      };
-
-      const results: BatchResult[] = [];
-
-      for (let i = 0; i < items.length; i++) {
-        const item = items[i];
-        try {
-          const { data } = await processAd({
-            description: item.description,
-            mcId: item.mcId as McId,
-          });
-
-          currentStats.processed++;
-          const predIds = data.drafts.map((d) => d.mcId);
-          const expectedIds = item.expected;
-
-          if (expectedIds.length > 0) {
-            const truePositives = predIds.filter((id) => expectedIds.includes(id)).length;
-            currentStats.tp += truePositives;
-            currentStats.fp += predIds.length - truePositives;
-            currentStats.fn += expectedIds.filter((id) => !predIds.includes(id)).length;
-          }
-          if (data.drafts.length > 0) {
-            currentStats.found++;
-            data.drafts.forEach((d) => {
-              if (currentStats.categories[d.mcId] !== undefined) {
-                currentStats.categories[d.mcId]++;
-              }
-            });
-            results.push({ index: i + 1, description: item.description, drafts: data.drafts });
-          } else {
-            currentStats.empty++;
-          }
-        } catch {
-          currentStats.errors++;
-        }
-
-        if (i % Math.max(1, Math.floor(items.length / 100)) === 0) {
-          setProgress(Math.round(((i + 1) / items.length) * 100));
-        }
-      }
-
-      currentStats.timeMs = Math.round(performance.now() - startTime);
-      const denom = 2 * currentStats.tp + currentStats.fp + currentStats.fn;
-      currentStats.f1Score = denom === 0 ? 0 : (2 * currentStats.tp) / denom;
-
-      setStats(currentStats);
-      setResultsData(results);
-      setStatus('done');
+      // Запускаем обработку
+      processItems(items);
     } catch {
       alert('Ошибка при чтении файла. Проверьте формат.');
       setStatus('idle');
@@ -222,7 +232,6 @@ export function BatchProcessModal({ onClose }: Props) {
     const p2 = p1 + (c[103] / total) * 100;
     const p3 = p2 + (c[104] / total) * 100;
     const p4 = p3 + (c[105] / total) * 100;
-    // 106 — это остаток до 100%
 
     return `conic-gradient(
       ${CATEGORIES[102].color} 0% ${p1}%, 
@@ -317,7 +326,6 @@ export function BatchProcessModal({ onClose }: Props) {
               </div>
             </div>
 
-            {/* Круговая диаграмма */}
             <div className="donut-container">
               <div className="donut-chart" style={{ background: getDonutStyle() }}>
                 <div className="donut-hole">
