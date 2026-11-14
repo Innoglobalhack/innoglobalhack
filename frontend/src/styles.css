@@ -122,8 +122,9 @@ textarea {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: space-between;
   gap: 20px;
-  padding-block: 14px;
+  padding-block: 12px;
 }
 .logo {
   height: 32px;
@@ -162,6 +163,10 @@ textarea {
 
 /* Кнопки */
 .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
   min-height: 44px;
   padding: 0 18px;
   border-radius: 12px;
@@ -169,6 +174,7 @@ textarea {
   font-size: 15px;
   font-weight: 500;
   cursor: pointer;
+  text-decoration: none;
 }
 .btn:disabled {
   opacity: 0.5;
@@ -236,12 +242,40 @@ textarea {
   flex: none;
 }
 
+/* База */
+.dataset-controls {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  background: var(--soft);
+  padding: 4px 4px 4px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+}
+
+.dataset-input {
+  width: 48px;
+  border: none;
+  background: transparent;
+  text-align: center;
+  font-weight: 600;
+  font-size: 14px;
+  outline: none;
+}
+
+.dataset-input::-webkit-inner-spin-button,
+.dataset-input::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
 /* Объявление */
 .examples {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
   align-items: center;
+  gap: 12px;
+  margin-bottom: 24px;
 }
 .crumbs {
   display: flex;
@@ -285,6 +319,18 @@ textarea {
   object-fit: cover;
   display: block;
   border-radius: var(--radius);
+}
+.photo-counter {
+  position: absolute;
+  bottom: 12px;
+  right: 12px;
+  background: rgba(0, 0, 0, 0.6);
+  color: #fff;
+  padding: 4px 10px;
+  border-radius: 12px;
+  font-size: 12px;
+  font-weight: 500;
+  backdrop-filter: blur(4px);
 }
 .thumbs {
   display: flex;
@@ -431,6 +477,18 @@ textarea.input {
   gap: 6px;
   line-height: 1.5;
 }
+.injection-text {
+  display: block;
+  background: #ffebee;
+  color: #c62828;
+  padding: 12px;
+  border-radius: 8px;
+  border-left: 4px solid #c62828;
+  font-family: monospace;
+  font-size: 13px;
+  margin-top: 12px;
+  white-space: pre-wrap;
+}
 .draft {
   overflow: hidden;
 }
@@ -440,6 +498,7 @@ textarea.input {
   justify-content: space-between;
   gap: 12px;
   padding: 14px 20px;
+  cursor: pointer;
 }
 .draft-cat {
   display: flex;
@@ -1358,13 +1417,15 @@ textarea.input {
 
 .toolbar {
   display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 20px;
-  padding: 12px;
-  background: #f9f9f9;
-  border-radius: 12px;
-  border: 1px solid var(--line);
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.toolbar .btn {
+  flex: 1;
+  min-height: 44px;
+  padding: 0 16px;
+  font-size: 14px;
+  font-weight: 500;
 }
 
 .confidence-badge {

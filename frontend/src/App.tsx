@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import type { Draft, McId, ProcessResponse } from './api/types';
 import { isMcId, parseMcId } from './api/types';
-import { processAd, regenerateDraft, fetchDataset, USE_MOCK } from './api/client';
+import { processAd, regenerateDraft, fetchDataset } from './api/client';
 import { CATEGORIES, MC_IDS } from './data/categories';
 import examplesRaw from './data/examples.json';
 import { HighlightedText } from './components/HighlightedText';
@@ -146,6 +146,7 @@ export default function App() {
     setResult(null);
     setDrafts([]);
     setActivePhotoIdx(0);
+    setApprovedDrafts(new Set());
   };
 
   const loadRandomParquetExample = () => {
@@ -291,26 +292,22 @@ export default function App() {
     <>
       <header className="topbar">
         <div className="wrap topbar-inner">
-          <img src="/avito-logo.png" alt="Avito" className="logo" />
-          <span className="muted">Дополнительные черновики</span>
-          {USE_MOCK && (
+          <div className="row" style={{ gap: '16px', alignItems: 'center' }}>
+            <img src="/avito-logo.png" alt="Avito" className="logo" />
             <span
-              className="badge-mock"
-              title="VITE_USE_MOCK=true: ответы генерирует встроенный мок, не модель"
+              className="muted"
+              style={{ borderLeft: '1px solid var(--line)', paddingLeft: '16px' }}
             >
-              Мок-API
+              Дополнительные черновики
             </span>
-          )}
-        </div>
-      </header>
+          </div>
 
-      <main className="wrap layout">
-        {/* ЛЕВО: объявление */}
-        <section className="col col-ad">
-          <div className="toolbar">
+          {/* БЛОК С КНОПКАМИ В ШАПКЕ */}
+          <div className="row" style={{ marginLeft: 'auto', gap: '8px' }}>
             <button
               type="button"
               className="btn btn-primary"
+              style={{ minHeight: '36px', padding: '0 16px', fontSize: '14px' }}
               onClick={() => {
                 setTitle('');
                 setDescription('');
@@ -318,19 +315,51 @@ export default function App() {
                 setEditing(true);
               }}
             >
-              + Создать новое
+              <svg
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                style={{ marginRight: '6px' }}
+              >
+                <line x1="12" y1="5" x2="12" y2="19"></line>
+                <line x1="5" y1="12" x2="19" y2="12"></line>
+              </svg>
+              Создать
             </button>
+
             <label
               className="btn btn-soft"
               style={{
+                minHeight: '36px',
+                padding: '0 16px',
+                fontSize: '14px',
                 cursor: 'pointer',
                 margin: 0,
                 display: 'flex',
                 alignItems: 'center',
-                justifyContent: 'center',
               }}
             >
-              📁 Загрузить файл
+              <svg
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                style={{ marginRight: '6px' }}
+              >
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                <polyline points="17 8 12 3 7 8"></polyline>
+                <line x1="12" y1="3" x2="12" y2="15"></line>
+              </svg>
+              Загрузить
               <input
                 type="file"
                 accept=".json,.jsonl,.csv,.parquet"
@@ -338,46 +367,75 @@ export default function App() {
                 onChange={handleFileUpload}
               />
             </label>
+
             <button
               type="button"
               className="btn btn-soft"
+              style={{ minHeight: '36px', padding: '0 16px', fontSize: '14px' }}
               onClick={() => setIsBatchModalOpen(true)}
             >
-              📊 Статистика
+              <svg
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                style={{ marginRight: '6px' }}
+              >
+                <line x1="18" y1="20" x2="18" y2="10"></line>
+                <line x1="12" y1="20" x2="12" y2="4"></line>
+                <line x1="6" y1="20" x2="6" y2="14"></line>
+              </svg>
+              Статистика
             </button>
           </div>
-          <div className="examples" aria-label="Примеры из публичного теста">
-            <span className="muted small">Примеры:</span>
-            <button type="button" className="chip-btn" onClick={() => loadExample(MANUAL_EXAMPLE)}>
-              С отрицанием
-            </button>
-            <button
-              type="button"
-              className="chip-btn"
-              style={{
-                background: '#ffebee',
-                color: '#c62828',
-                borderColor: '#ffcdd2',
-                fontWeight: 600,
-              }}
-              onClick={() => loadExample(INJECTION_EXAMPLE)}
-              title="Демонстрация защиты от промпт-инъекции (Security Sandbox)"
-            >
-              🛡️ Инъекция
-            </button>
-            {EXAMPLES.map((ex, i) => (
+        </div>
+      </header>
+
+      <main className="wrap layout">
+        {/* ЛЕВО: объявление */}
+        <section className="col col-ad">
+          <div className="examples" aria-label="Примеры">
+            <div className="row" style={{ gap: '6px' }}>
+              <span className="muted small">Примеры:</span>
               <button
-                key={i}
                 type="button"
                 className="chip-btn"
-                onClick={() => loadExample(ex)}
-                title={ex.title}
+                onClick={() => loadExample(MANUAL_EXAMPLE)}
               >
-                Тест {i + 1}
+                С отрицанием
               </button>
-            ))}
+              <button
+                type="button"
+                className="chip-btn"
+                style={{ background: '#ffebee', color: '#c62828', fontWeight: 600 }}
+                onClick={() => loadExample(INJECTION_EXAMPLE)}
+              >
+                🛡️ Инъекция
+              </button>
+            </div>
+            <div className="row" style={{ gap: '4px', alignItems: 'center', marginLeft: '8px' }}>
+              <span className="muted small">Тесты:</span>
+              {EXAMPLES.map((_, i) => (
+                <button
+                  key={i}
+                  type="button"
+                  className="chip-btn"
+                  style={{ padding: '0 10px', minHeight: '28px', fontSize: '13px' }}
+                  onClick={() => loadExample(EXAMPLES[i])}
+                  title={`Загрузить тест ${i + 1}`}
+                >
+                  {i + 1}
+                </button>
+              ))}
+            </div>
+
+            {/* Правая группа: Parquet */}
             {parquetExamples.length > 0 && (
-              <div className="row" style={{ gap: '6px', alignItems: 'center', marginLeft: '8px' }}>
+              <div className="dataset-controls" style={{ marginLeft: 'auto' }}>
                 <span className="muted small">База:</span>
                 <input
                   type="number"
@@ -385,27 +443,19 @@ export default function App() {
                   max={parquetExamples.length}
                   value={testNumber}
                   onChange={(e) => setTestNumber(e.target.value)}
-                  className="input"
-                  style={{
-                    width: '56px',
-                    minHeight: '32px',
-                    padding: '0 8px',
-                    fontSize: '13px',
-                    textAlign: 'center',
-                  }}
-                  title="Номер теста"
+                  className="dataset-input"
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') loadParquetByNumber();
                   }}
                 />
-                <span className="muted small">/ {parquetExamples.length}</span>
+                <span className="muted small">из {parquetExamples.length}</span>
                 <button
                   type="button"
                   className="chip-btn"
-                  style={{ minHeight: '32px', padding: '0 10px', fontSize: '13px' }}
+                  style={{ minHeight: '28px', padding: '0 12px', marginLeft: '4px' }}
                   onClick={loadParquetByNumber}
                 >
-                  Загрузить
+                  ОК
                 </button>
                 <button
                   type="button"
@@ -413,12 +463,28 @@ export default function App() {
                   style={{
                     background: '#e6f0ff',
                     color: '#0068b3',
-                    minHeight: '32px',
-                    fontSize: '13px',
+                    minHeight: '28px',
+                    padding: '0 12px',
                   }}
                   onClick={loadRandomParquetExample}
+                  title="Случайный тест"
                 >
-                  🎲 Рандом
+                  <svg
+                    width="14"
+                    height="14"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    style={{ marginRight: '4px', verticalAlign: 'text-bottom' }}
+                  >
+                    <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path>
+                    <polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline>
+                    <line x1="12" y1="22.08" x2="12" y2="12"></line>
+                  </svg>
+                  Рандом
                 </button>
               </div>
             )}
@@ -495,15 +561,52 @@ export default function App() {
             <>
               <div className="ad-head">
                 <h1>{title || 'Без заголовка'}</h1>
-                <div className="row">
-                  <span className="chip chip-dark">
-                    {mcId} {CATEGORIES[mcId].name}
-                  </span>
-                  <button type="button" className="link-btn" onClick={() => setEditing(true)}>
-                    Изменить объявление
+                <div className="row" style={{ gap: '8px' }}>
+                  <button
+                    type="button"
+                    className="btn btn-soft"
+                    style={{ minHeight: '36px', padding: '0 16px' }}
+                    onClick={() => setEditing(true)}
+                    title="Редактировать объявление"
+                  >
+                    <svg
+                      width="16"
+                      height="16"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      style={{ marginRight: '6px' }}
+                    >
+                      <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
+                      <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
+                    </svg>
+                    Изменить
                   </button>
-                  <button type="button" className="link-btn" onClick={() => setShowAdPreview(true)}>
-                    Превью объявления
+                  <button
+                    type="button"
+                    className="btn btn-soft"
+                    style={{ minHeight: '36px', padding: '0 16px' }}
+                    onClick={() => setShowAdPreview(true)}
+                    title="Превью в мобильном приложении"
+                  >
+                    <svg
+                      width="16"
+                      height="16"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      style={{ marginRight: '6px' }}
+                    >
+                      <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                      <circle cx="12" cy="12" r="3"></circle>
+                    </svg>
+                    Превью
                   </button>
                 </div>
               </div>
