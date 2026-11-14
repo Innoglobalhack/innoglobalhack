@@ -94,7 +94,6 @@ class Detection:
 @dataclass
 class RuleResult:
     detections: dict[int, Detection]
-    rejected: list[tuple[int, str]]
 
 
 def split_sentences(text: str) -> list[str]:
@@ -132,7 +131,7 @@ def _clause_of(sentence: str, pos: int) -> str:
 
 
 def classify(description: str | Normalized, source_mc: int) -> RuleResult:
-    """Правила работают по нормализованному тексту; цитаты (quotes, rejected) — фрагменты ИСХОДНОГО
+    """Правила работают по нормализованному тексту; цитаты (quotes) — фрагменты ИСХОДНОГО
     текста, чтобы интерфейс мог найти и подсветить их. Предложения (sentences) — нормализованные."""
     norm = description if isinstance(description, Normalized) else normalize(description)
 
@@ -141,7 +140,6 @@ def classify(description: str | Normalized, source_mc: int) -> RuleResult:
         return norm.raw[s:e]
 
     detections: dict[int, Detection] = {}
-    rejected: list[tuple[int, str]] = []
     for s_start, sentence in split_with_offsets(norm.text):
         for mc_id, rx in COMPILED.items():
             if mc_id == source_mc:
@@ -156,8 +154,6 @@ def classify(description: str | Normalized, source_mc: int) -> RuleResult:
                 None,
             )
             if negated:
-                c_start = s_start + sentence.find(negated)
-                rejected.append((mc_id, raw(c_start, c_start + len(negated))))
                 continue
             det = detections.setdefault(mc_id, Detection(mc_id))
             for m in matches:
@@ -166,6 +162,4 @@ def classify(description: str | Normalized, source_mc: int) -> RuleResult:
                     det.quotes.append(q)
             if sentence not in det.sentences:
                 det.sentences.append(sentence)
-    # Отклонения по категориям, которые где-то всё же подтверждены, не показываем.
-    rejected = [(mc, q) for mc, q in rejected if mc not in detections]
-    return RuleResult(detections=detections, rejected=rejected)
+    return RuleResult(detections=detections)

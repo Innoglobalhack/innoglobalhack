@@ -40,7 +40,11 @@ export async function processAd(
   return { data, ms: Math.round(performance.now() - t0) };
 }
 
-export async function regenerateDraft(description: string, mcId: McId, title?: string): Promise<Draft> {
+export async function regenerateDraft(
+  description: string,
+  mcId: McId,
+  title?: string
+): Promise<Draft> {
   if (USE_MOCK) {
     await new Promise((resolve) => setTimeout(resolve, 400));
     const mockRes = await mockProcess({ description, mcId });
