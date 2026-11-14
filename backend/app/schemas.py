@@ -10,6 +10,8 @@ McId = Literal[101, 102, 103, 104, 105, 106]
 class ProcessRequest(BaseModel):
     description: str = Field(min_length=1, max_length=20_000)
     mcId: McId
+    # Необязательно, вне контракта оценки: модель обучалась на «title + description» и с ним точнее.
+    title: str | None = Field(default=None, max_length=500)
 
 
 class Draft(BaseModel):

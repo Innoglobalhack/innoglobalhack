@@ -23,6 +23,8 @@ export function parseMcId(v: unknown): McId | null {
 export interface ProcessRequest {
   description: string;
   mcId: McId;
+  /** Необязательно, вне контракта: модель обучалась на title + description и с ним точнее. */
+  title?: string;
 }
 
 /** Черновик — по постановке задачи; title/text = null, если генерация не реализована. */
