@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import type { Draft, McId, ProcessResponse } from './api/types';
 import { isMcId, parseMcId } from './api/types';
 import { processAd, regenerateDraft, fetchDataset, USE_MOCK } from './api/client';
@@ -8,6 +8,7 @@ import { HighlightedText } from './components/HighlightedText';
 import { DraftCard } from './components/DraftCard';
 import { PreviewModal } from './components/PreviewModal';
 import { getAdPhotos } from './data/photos';
+import { BatchProcessModal } from './components/BatchProcessModal';
 
 interface Example {
   title: string;
@@ -95,6 +96,7 @@ export default function App() {
   const abortRef = useRef<AbortController | null>(null);
   const [parquetExamples, setParquetExamples] = useState<Example[]>([]);
   const [testNumber, setTestNumber] = useState('1');
+  const [isBatchModalOpen, setIsBatchModalOpen] = useState(false);
 
   useEffect(() => {
     fetchDataset()
@@ -199,6 +201,62 @@ export default function App() {
 
   const showHighlights = status === 'done' && processedText === description;
 
+  const handleFileUpload = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = async (event) => {
+      try {
+        const content = event.target?.result as string;
+        let items: { title: string; description: string; mcId?: McId }[] = [];
+
+        if (file.name.endsWith('.json')) {
+          const parsed: unknown = JSON.parse(content);
+          items = Array.isArray(parsed) ? parsed : [parsed];
+        } else if (file.name.endsWith('.csv')) {
+          const lines = content.split(/\r?\n/).filter((l) => l.trim());
+          const startIdx = lines[0].toLowerCase().includes('title') ? 1 : 0;
+          items = lines.slice(startIdx).map((line) => {
+            const comma = line.indexOf(',');
+            return comma !== -1
+              ? { title: line.slice(0, comma).trim(), description: line.slice(comma + 1).trim() }
+              : { title: 'Без названия', description: line.trim() };
+          });
+        } else {
+          alert('Поддерживаются только .json и .csv');
+          return;
+        }
+
+        if (items.length === 0) {
+          alert('Файл пуст');
+          return;
+        }
+
+        if (items.length === 1) {
+          setTitle(items[0].title || 'Без названия');
+          setDescription(items[0].description);
+          setMcId(items[0].mcId || 101);
+          setEditing(true);
+          return;
+        }
+
+        if (
+          confirm(
+            `В файле ${items.length} объявлений. Открыть окно пакетной обработки со статистикой?`
+          )
+        ) {
+          setIsBatchModalOpen(true);
+        }
+      } catch {
+        alert('Ошибка парсинга файла. Проверьте формат.');
+      } finally {
+        e.target.value = '';
+      }
+    };
+    reader.readAsText(file);
+  };
+
   return (
     <>
       <header className="topbar">
@@ -219,6 +277,48 @@ export default function App() {
       <main className="wrap layout">
         {/* ЛЕВО: объявление */}
         <section className="col col-ad">
+          <div
+            className="row"
+            style={{
+              marginBottom: '16px',
+              background: '#f9f9f9',
+              padding: '12px',
+              borderRadius: '12px',
+            }}
+          >
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => {
+                setTitle('');
+                setDescription('');
+                setMcId(101);
+                setEditing(true);
+              }}
+            >
+              + Создать новое
+            </button>
+            <label
+              className="btn btn-soft"
+              style={{ cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px' }}
+            >
+              📁 Загрузить файл (.json / .csv)
+              <input
+                type="file"
+                accept=".json,.csv"
+                style={{ display: 'none' }}
+                onChange={handleFileUpload}
+              />
+            </label>
+            <button
+              type="button"
+              className="btn btn-soft"
+              style={{ background: '#e6f0ff', color: '#0068b3' }}
+              onClick={() => setIsBatchModalOpen(true)}
+            >
+              📊 Пакетная обработка (Статистика)
+            </button>
+          </div>
           <div className="examples" aria-label="Примеры из публичного теста">
             <span className="muted small">Примеры:</span>
             <button type="button" className="chip-btn" onClick={() => loadExample(MANUAL_EXAMPLE)}>
@@ -559,6 +659,7 @@ export default function App() {
           onClose={() => setShowAdPreview(false)}
         />
       )}
+      {isBatchModalOpen && <BatchProcessModal onClose={() => setIsBatchModalOpen(false)} />}
     </>
   );
 }

@@ -1212,3 +1212,96 @@ textarea.input {
   cursor: pointer;
   color: #000;
 }
+
+/* --- Пакетная обработка --- */
+.batch-modal {
+  width: 500px;
+  max-width: 100%;
+}
+
+.batch-dropzone {
+  border: 2px dashed #ccc;
+  border-radius: 16px;
+  padding: 40px 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  cursor: pointer;
+  transition: all 0.2s;
+  background: #fafafa;
+}
+.batch-dropzone:hover {
+  border-color: #00aaff;
+  background: #f0f9ff;
+}
+
+.progress-bar-bg {
+  width: 100%;
+  height: 8px;
+  background: #eee;
+  border-radius: 4px;
+  overflow: hidden;
+}
+.progress-bar-fill {
+  height: 100%;
+  background: #00aaff;
+  transition: width 0.2s ease;
+}
+
+.stats-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.stat-card {
+  background: #f2f1f0;
+  padding: 16px;
+  border-radius: 12px;
+  text-align: center;
+}
+.stat-value {
+  font-size: 28px;
+  font-weight: 800;
+  line-height: 1.2;
+  color: #000;
+}
+.stat-label {
+  font-size: 13px;
+  color: #707070;
+  margin-top: 4px;
+}
+
+.stats-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.stat-bar-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 14px;
+}
+.stat-bar-label {
+  width: 140px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.stat-bar-track {
+  flex: 1;
+  height: 8px;
+  background: #eee;
+  border-radius: 4px;
+  overflow: hidden;
+}
+.stat-bar-fill {
+  height: 100%;
+  border-radius: 4px;
+  transition: width 0.5s ease;
+}
+.stat-bar-value {
+  width: 50px;
+  text-align: right;
+  font-weight: 600;
+}
