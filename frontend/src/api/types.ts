@@ -44,9 +44,18 @@ export interface Evidence {
   quote: string;
 }
 
+export interface Meta {
+  classifier: string;
+  generator: string;
+  ms: number;
+  security?: string;
+}
+
 export interface ProcessResponse {
   drafts: Draft[];
   evidence?: Evidence[];
   /** Уверенность по TargetMcId, 0..1. */
   scores?: Partial<Record<TargetMcId, number>>;
+  injections?: string[];
+  meta?: Meta;
 }

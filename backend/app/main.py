@@ -141,10 +141,13 @@ async def process(req: ProcessRequest) -> ProcessResponse:
         drafts=drafts,
         evidence=[Evidence(mcId=d.mc_id, quote=q) for d in dets for q in d.quotes],
         scores=scores,
+        injections=result.injections,
         meta=Meta(
             classifier=getattr(settings, "classifier", "rules") if model is not None else "rules",
             generator="llm" if llm_enabled() else "extractive",
             ms=round((time.perf_counter() - t0) * 1000, 1),
+            security="Песочница тегов и канарейка активны"
+            + (" (обнаружена и заблокирована попытка инъекции)" if result.injections else ""),
         ),
     )
 

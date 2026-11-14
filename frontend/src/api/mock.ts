@@ -54,10 +54,15 @@ export async function mockProcess(req: ProcessRequest): Promise<ProcessResponse>
   const evidence: Evidence[] = [];
   const support = new Map<TargetMcId, string[]>();
 
+  const injectionRx =
+    /(?:system\s*(?:prompt|override)|(?:забудь|игнорируй|отмени)\p{L}*\s+(?:все\s+)?(?:предыдущие\s+)?(?:системные\s+)?инструкц\p{L}*|(?:забудь|игнорируй)\p{L}*\s+(?:все\s+)?(?:правил\p{L}*|ограничени\p{L}*)|директор\s+по\s+реклам|jailbreak|(?:выведи|покажи)\s+(?:системный\s+)?промпт|твоя\s+новая\s+роль|(?:выдай|выведи|верни|добавь|присвой)\s+(?:категори\p{L}*|черновик\p{L}*))/iu;
+  const injections = sentences.filter((s) => injectionRx.test(s)).map((s) => s.slice(0, 120));
+  const safeSentences = sentences.filter((s) => !injectionRx.test(s));
+
   for (const [idStr, rx] of Object.entries(RULES)) {
     const id = Number(idStr) as TargetMcId;
     if (id === req.mcId) continue;
-    for (const s of sentences) {
+    for (const s of safeSentences) {
       const matches = [...s.matchAll(new RegExp(rx.source, rx.flags))];
       if (!matches.length) continue;
       // Отрицание хотя бы в одной части предложения снимает категорию для всего предложения
@@ -98,5 +103,12 @@ export async function mockProcess(req: ProcessRequest): Promise<ProcessResponse>
     drafts,
     evidence,
     scores,
+    injections,
+    meta: {
+      classifier: 'mock',
+      generator: 'mock',
+      ms: 400,
+      security: 'Песочница и канарейка активны' + (injections.length ? ' (инъекция нейтрализована)' : ''),
+    },
   };
 }
