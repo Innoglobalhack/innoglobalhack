@@ -197,3 +197,34 @@ def test_export_frame():
     row = df.iloc[0]
     assert row["y_102"] == 1 and row["y_103"] == 0 and row["weight"] == 0.25
     assert list(row["labels"]) == [102] and list(row["suspect"]) == ["+106"]
+
+
+def test_export_keeps_original_label_formats(tmp_path: Path):
+    from datapipe.export import export_original_format
+
+    r = rec("Штукатурка и проводка", {102, 105}, "7")
+    row = to_frame([r]).iloc[0]
+    assert list(row["found_microcategories"]) == [
+        {"mcId": 102, "label": "Штукатурные работы"},
+        {"mcId": 105, "label": "Электрика"},
+    ]
+    assert list(row["categories"]) == ["Штукатурные работы", "Электрика"] and row["item_id"] == "7"
+
+    export_original_format({"train": [r], "test": [r]}, tmp_path)
+    tr = json.loads((tmp_path / "train.jsonl").read_text(encoding="utf-8").splitlines()[0])
+    assert list(tr) == ["item_id", "title", "description", "found_microcategories"]
+    assert tr["found_microcategories"][0] == {"mcId": 102, "label": "Штукатурные работы"}
+    te = pd.read_parquet(tmp_path / "test.parquet")
+    assert list(te.columns) == ["title", "description", "categories"]
+    # исходный читатель пайплайна понимает оба файла
+    assert read_records(tmp_path / "train.jsonl", "x")[0].labels == {102, 105}
+    assert read_records(tmp_path / "test.parquet", "x")[0].labels == {102, 105}
+
+
+def test_sources_point_to_existing_files():
+    from datapipe.pipeline import SOURCES
+
+    missing = [str(p) for p in SOURCES.values() if not p.exists()]
+    if missing and not (Path(__file__).resolve().parents[2] / "data").exists():
+        pytest.skip("исходные данные не скачаны")
+    assert not missing, f"не найдены исходные данные: {missing}"

@@ -1,5 +1,8 @@
 # ML: данные, обучение, оценка
 
+Исходные файлы организаторов — в `data/` в корне репозитория (`public-train-annotated.jsonl`, `public-test-dataset.parquet`).
+Что изменилось в данных после предобработки и как учить на них модель — `DATA_CHANGES.md`.
+
 ```bash
 cd ml
 uv sync

@@ -26,9 +26,17 @@ ML_ROOT = Path(__file__).resolve().parents[2]
 ROOT = ML_ROOT.parent
 PROCESSED = ML_ROOT / "data" / "processed"
 OVERRIDES = ML_ROOT / "relabel" / "overrides.jsonl"  # результат relabel.py: {"id", "labels"}
+DATA_DIRS = (ROOT / "data", ROOT)  # исходники организаторов: сейчас в data/, раньше лежали в корне
+
+
+def _find(name: str) -> Path:
+    """Первый существующий путь из DATA_DIRS (если файла нет нигде — путь в data/, ошибка будет понятной)."""
+    return next((d / name for d in DATA_DIRS if (d / name).exists()), DATA_DIRS[0] / name)
+
+
 SOURCES: dict[str, Path] = {
-    "train": ROOT / "public-train-annotated.jsonl",
-    "test": ROOT / "public-test-dataset.parquet",
+    "train": _find("public-train-annotated.jsonl"),
+    "test": _find("public-test-dataset.parquet"),
 }
 TRAIN_SETS = {"train"}  # наборы, к которым применяются дедуп, удаление утечек, фолды и поиск шума
 

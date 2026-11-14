@@ -23,11 +23,10 @@ from data import ROOT, TARGET_IDS, load
 from datapipe.pipeline import ML_ROOT, OVERRIDES
 
 OUT = ML_ROOT / "relabel" / "llm_labels.jsonl"
-GUIDE = (
-    (ROOT / "microcategories-guide.md").read_text(encoding="utf-8")
-    if (ROOT / "microcategories-guide.md").exists()
-    else ""
+GUIDE_PATH = next(
+    (p for p in (ROOT / "docs" / "microcategories-guide.md", ROOT / "microcategories-guide.md") if p.exists()), None
 )
+GUIDE = GUIDE_PATH.read_text(encoding="utf-8") if GUIDE_PATH else ""
 
 PROMPT = """Ты размечаешь объявления Авито из категории «Ремонт под ключ».
 Определи, какие услуги из микрокатегорий 102–106 исполнитель ДЕЙСТВИТЕЛЬНО ПРЕДЛАГАЕТ в тексте.
