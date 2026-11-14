@@ -8,6 +8,8 @@
 import re
 from dataclasses import dataclass, field
 
+from app.pipeline.normalize import Normalized, normalize
+
 PATTERNS: dict[int, list[str]] = {
     102: [
         r"штукатур\w*",
@@ -96,8 +98,25 @@ class RuleResult:
 
 
 def split_sentences(text: str) -> list[str]:
-    parts = (BULLET.sub("", s).strip() for s in SENTENCE_SPLIT.split(text))
-    return [p for p in parts if p]
+    return [s for _, s in split_with_offsets(text)]
+
+
+def split_with_offsets(text: str) -> list[tuple[int, str]]:
+    """Предложения/строки вместе с позицией начала в text (маркеры списков и пробелы по краям сняты)."""
+    out: list[tuple[int, str]] = []
+    pos = 0
+    for m in [*SENTENCE_SPLIT.finditer(text), None]:
+        end = m.start() if m else len(text)
+        chunk = text[pos:end]
+        lead = BULLET.match(chunk)
+        offset = lead.end() if lead else len(chunk) - len(chunk.lstrip())
+        body = chunk[offset:].rstrip()
+        if body.strip():
+            start = pos + offset + (len(body) - len(body.lstrip()))
+            out.append((start, body.strip()))
+        if m:
+            pos = m.end()
+    return out
 
 
 def _clause_of(sentence: str, pos: int) -> str:
@@ -112,10 +131,18 @@ def _clause_of(sentence: str, pos: int) -> str:
     return sentence[start:end].strip()
 
 
-def classify(description: str, source_mc: int) -> RuleResult:
+def classify(description: str | Normalized, source_mc: int) -> RuleResult:
+    """Правила работают по нормализованному тексту; цитаты (quotes, rejected) — фрагменты ИСХОДНОГО
+    текста, чтобы интерфейс мог найти и подсветить их. Предложения (sentences) — нормализованные."""
+    norm = description if isinstance(description, Normalized) else normalize(description)
+
+    def raw(start: int, end: int) -> str:
+        s, e = norm.to_raw(start, end)
+        return norm.raw[s:e]
+
     detections: dict[int, Detection] = {}
     rejected: list[tuple[int, str]] = []
-    for sentence in split_sentences(description):
+    for s_start, sentence in split_with_offsets(norm.text):
         for mc_id, rx in COMPILED.items():
             if mc_id == source_mc:
                 continue
@@ -129,12 +156,14 @@ def classify(description: str, source_mc: int) -> RuleResult:
                 None,
             )
             if negated:
-                rejected.append((mc_id, negated))
+                c_start = s_start + sentence.find(negated)
+                rejected.append((mc_id, raw(c_start, c_start + len(negated))))
                 continue
             det = detections.setdefault(mc_id, Detection(mc_id))
             for m in matches:
-                if m.group(0) not in det.quotes:
-                    det.quotes.append(m.group(0))
+                q = raw(s_start + m.start(), s_start + m.end())
+                if q not in det.quotes:
+                    det.quotes.append(q)
             if sentence not in det.sentences:
                 det.sentences.append(sentence)
     # Отклонения по категориям, которые где-то всё же подтверждены, не показываем.

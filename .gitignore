@@ -20,6 +20,7 @@ Thumbs.db
 EXPERIMENT_LOG.md
 ml/artifacts/
 ml/runs/
+ml/data/
 models/
 
 # Python

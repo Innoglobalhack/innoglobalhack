@@ -13,9 +13,12 @@ from sklearn.pipeline import FeatureUnion, make_pipeline
 from data import ROOT, TARGET_IDS, Example
 from metrics import to_matrix
 
+sys.path.insert(0, str(ROOT / "backend"))
+
 
 def text_of(e: Example) -> str:
-    return f"{e.title}\n{e.description}".lower().replace("ё", "е")
+    """Нормализованные заголовок + описание (готовит datapipe)."""
+    return e.text.lower()
 
 
 class TfidfModel:
@@ -50,7 +53,6 @@ class RulesModel:
     name = "rules"
 
     def __init__(self):
-        sys.path.insert(0, str(ROOT / "backend"))
         from app.pipeline.rules import classify
 
         self._classify = classify
@@ -71,8 +73,6 @@ ENCODERS: dict[str, tuple[str, str]] = {
     "tiny2": ("cointegrated/rubert-tiny2", ""),
     "e5": ("intfloat/multilingual-e5-base", "passage: "),
     "bge-m3": ("BAAI/bge-m3", ""),
-    "user-base": ("deepvk/USER-base", ""),
-    "rumodernbert": ("deepvk/RuModernBERT-base", ""),
 }
 CHUNK_CHARS = 1000
 
@@ -123,7 +123,7 @@ class EmbedModel:
     def embed(self, examples: list[Example]) -> np.ndarray:
         import hashlib
 
-        texts = [f"{e.title}\n{e.description}" for e in examples]
+        texts = [e.text for e in examples]
         key = hashlib.sha1("\0".join(texts).encode()).hexdigest()[:12]
         cache = ARTIFACTS / "emb_cache" / f"{self.encoder}_{CHUNK_CHARS}_{key}.npy"
         if cache.exists():

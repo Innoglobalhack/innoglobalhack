@@ -54,11 +54,11 @@ def encode_chunks(texts: list[str], encoder: str, batch: int = 64) -> dict[str, 
 
 
 def chunk_cache(examples, encoder: str, tag: str) -> dict[str, np.ndarray]:
-    path = ARTIFACTS / "emb_cache" / f"chunks_{encoder}_{CHUNK_CHARS}_{tag}.npz"
+    path = ARTIFACTS / "emb_cache" / f"chunks_{encoder}_{CHUNK_CHARS}_norm_{tag}.npz"
     if path.exists():
         return dict(np.load(path))
     print(f"кодирую {tag} ({len(examples)} объявлений)…")
-    out = encode_chunks([f"{e.title}\n{e.description}" for e in examples], encoder)
+    out = encode_chunks([e.text for e in examples], encoder)
     path.parent.mkdir(parents=True, exist_ok=True)
     np.savez(path, **out)
     return out
