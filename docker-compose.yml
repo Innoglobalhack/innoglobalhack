@@ -3,6 +3,8 @@ services:
     build: ./backend
     volumes:
       - ./data:/app/data
+      # веса классификатора (экспорт ml/src/export.py) — не в git и не в образе
+      - ./backend/models:/app/models:ro
     env_file:
       - path: ./backend/.env
         required: false

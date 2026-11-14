@@ -157,7 +157,7 @@ export default function App() {
     setError('');
     setEditing(false);
     try {
-      const { data, ms } = await processAd({ description, mcId }, ctrl.signal);
+      const { data, ms } = await processAd({ description, mcId, title }, ctrl.signal);
       const seen = new Set<McId>();
       const unique: Draft[] = [];
       for (const d of data.drafts) {
@@ -555,7 +555,7 @@ export default function App() {
                 onChange={(nd) => setDrafts((ds) => ds.map((x) => (x.mcId === nd.mcId ? nd : x)))}
                 onRemove={() => setDrafts((ds) => ds.filter((x) => x.mcId !== d.mcId))}
                 onRegenerate={async () => {
-                  const newDraft = await regenerateDraft(description, d.mcId);
+                  const newDraft = await regenerateDraft(description, d.mcId, title);
                   setDrafts((ds) => ds.map((x) => (x.mcId === d.mcId ? newDraft : x)));
                 }}
               />
