@@ -9,5 +9,9 @@
   "backend/**/*.py": [
     "uv run --project backend ruff check --fix",
     "uv run --project backend ruff format"
+  ],
+  "ml/**/*.py": [
+    "uv run --project ml ruff check --fix",
+    "uv run --project ml ruff format"
   ]
 }

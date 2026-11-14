@@ -1,0 +1,58 @@
+name: ML CI
+
+on:
+  push:
+    branches: [ "main" ]
+    paths:
+      - 'ml/**'
+      - '.github/workflows/ml-ci.yml'
+  pull_request:
+    branches: [ "main" ]
+    paths:
+      - 'ml/**'
+      - '.github/workflows/ml-ci.yml'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test-ml:
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Install uv
+      uses: astral-sh/setup-uv@v5
+      with:
+        version: "0.13.8"
+        enable-cache: true
+
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: "3.12"
+
+    - name: Install dependencies
+      run: |
+        cd ml
+        # Устанавливаем зависимости из pyproject.toml (если он там есть)
+        uv sync --all-extras --dev
+
+    - name: Lint with Ruff
+      run: |
+        cd ml
+        uv run ruff check . --output-format=github
+
+    - name: Check formatting with Ruff
+      run: |
+        cd ml
+        uv run ruff format --check .
+
+    # Раскомментируйте, если у ML-команды есть тесты
+    # - name: Run tests
+    #   run: |
+    #     cd ml
+    #     uv run pytest -v
