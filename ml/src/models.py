@@ -71,6 +71,8 @@ ENCODERS: dict[str, tuple[str, str]] = {
     "tiny2": ("cointegrated/rubert-tiny2", ""),
     "e5": ("intfloat/multilingual-e5-base", "passage: "),
     "bge-m3": ("BAAI/bge-m3", ""),
+    "user-base": ("deepvk/USER-base", ""),
+    "rumodernbert": ("deepvk/RuModernBERT-base", ""),
 }
 CHUNK_CHARS = 1000
 

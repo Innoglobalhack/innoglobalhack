@@ -27,6 +27,13 @@ def device() -> str:
     return "cuda" if torch.cuda.is_available() else "mps" if torch.backends.mps.is_available() else "cpu"
 
 
+AMP = {"on": False}
+
+
+def autocast(dev: str):
+    return torch.autocast("cuda", dtype=torch.bfloat16, enabled=AMP["on"] and dev == "cuda")
+
+
 class DocClassifier(nn.Module):
     def __init__(self, name: str, lora_r: int = 0):
         super().__init__()
@@ -35,12 +42,8 @@ class DocClassifier(nn.Module):
             # LoRA: веса энкодера заморожены, учатся низкоранговые добавки к attention и FFN + голова
             from peft import LoraConfig, get_peft_model
 
-            cfg = LoraConfig(
-                r=lora_r,
-                lora_alpha=2 * lora_r,
-                lora_dropout=0.1,
-                target_modules=["query", "key", "value", "dense"],
-            )
+            # all-linear: все линейные слои энкодера — у BERT, DeBERTa и ModernBERT они называются по-разному
+            cfg = LoraConfig(r=lora_r, lora_alpha=2 * lora_r, lora_dropout=0.1, target_modules="all-linear")
             self.encoder = get_peft_model(self.encoder, cfg)
         d = self.encoder.config.hidden_size
         self.dropout = nn.Dropout(0.1)
@@ -55,10 +58,13 @@ class DocClassifier(nn.Module):
         return self.head(self.dropout(torch.cat([mean, mx], dim=1)))
 
 
+CHUNK = {"chars": 1000}  # размер куска; для длинноконтекстных моделей — весь текст одним куском
+
+
 def make_batch(examples: list[Example], tok, prefix: str, max_len: int, dev: str):
     chunks, owner = [], []
     for i, e in enumerate(examples):
-        for c in chunk_text(f"{e.title}\n{e.description}"):
+        for c in chunk_text(f"{e.title}\n{e.description}", CHUNK["chars"]):
             chunks.append(prefix + c)
             owner.append(i)
     enc = tok(chunks, padding=True, truncation=True, max_length=max_len, return_tensors="pt")
@@ -72,7 +78,9 @@ def predict(model, examples, tok, prefix, max_len, dev, batch=16) -> np.ndarray:
     for s in range(0, len(examples), batch):
         part = examples[s : s + batch]
         ids, mask, owner = make_batch(part, tok, prefix, max_len, dev)
-        out.append(torch.sigmoid(model(ids, mask, owner, len(part))).float().cpu().numpy())
+        with autocast(dev):
+            logits = model(ids, mask, owner, len(part))
+        out.append(torch.sigmoid(logits.float()).cpu().numpy())
     model.train()
     return np.concatenate(out)
 
@@ -95,6 +103,9 @@ def main() -> None:
     ap.add_argument("--max-len", type=int, default=384)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--lora", type=int, default=16, help="ранг LoRA; 0 — полный тюн энкодера")
+    ap.add_argument("--chunk-chars", type=int, default=1000, help="размер куска; 20000 — весь текст целиком")
+    ap.add_argument("--amp", action="store_true", help="bf16 autocast на CUDA")
+    ap.add_argument("--grad-ckpt", action="store_true", help="gradient checkpointing — меньше памяти, медленнее")
     ap.add_argument("--smoke", action="store_true")
     args = ap.parse_args()
 
@@ -104,9 +115,13 @@ def main() -> None:
     dev = device()
     name, prefix = ENCODERS[args.encoder]
     train, test = load("train"), load("test")
+    CHUNK["chars"] = args.chunk_chars
+    AMP["on"] = args.amp
     if args.smoke:
-        train, test, args.epochs = train[:64], test[:16], 1
-    tag = f"lora{args.lora}" if args.lora else "full"
+        # 56 случайных + 8 самых длинных объявлений — чтобы проверить и память
+        longest = sorted(train, key=lambda e: -len(e.description))[:8]
+        train, test, args.epochs = train[:56] + longest, test[:16], 1
+    tag = (f"lora{args.lora}" if args.lora else "full") + (f"-c{args.chunk_chars}" if args.chunk_chars != 1000 else "")
     out_dir = ARTIFACTS / f"ft-{args.encoder}-{tag}{'-smoke' if args.smoke else ''}"
     out_dir.mkdir(parents=True, exist_ok=True)
 
@@ -114,6 +129,10 @@ def main() -> None:
     if args.lora and args.lr == 5e-5:
         args.lr = 5e-4  # для LoRA нужен lr на порядок выше
     model = DocClassifier(name, args.lora).to(dev)
+    if args.grad_ckpt:
+        model.encoder.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
+        if args.lora:
+            model.encoder.enable_input_require_grads()
     n_train = sum(p.numel() for p in model.parameters() if p.requires_grad)
     n_all = sum(p.numel() for p in model.parameters())
     print(f"обучаемых параметров: {n_train:,} из {n_all:,} ({100 * n_train / n_all:.1f}%)")
@@ -142,6 +161,7 @@ def main() -> None:
         print(f"продолжаю с эпохи {start_epoch}")
 
     print(f"device={dev} train={len(train)} test={len(test)} шагов/эпоху={steps_per_epoch} {vars(args)}", flush=True)
+    model.train()  # from_pretrained оставляет энкодер в eval: без этого нет dropout и checkpointing
     for epoch in range(start_epoch, args.epochs):
         order = np.random.default_rng(args.seed + epoch).permutation(len(train))
         t0, running = time.perf_counter(), 0.0
@@ -149,7 +169,9 @@ def main() -> None:
             idx = order[step * args.batch : (step + 1) * args.batch]
             part = [train[i] for i in idx]
             ids, mask, owner = make_batch(part, tok, prefix, args.max_len, dev)
-            loss = loss_fn(model(ids, mask, owner, len(part)), y_all[idx].to(dev))
+            with autocast(dev):
+                logits = model(ids, mask, owner, len(part))
+            loss = loss_fn(logits.float(), y_all[idx].to(dev))
             loss.backward()
             torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
             opt.step()
@@ -165,6 +187,9 @@ def main() -> None:
                     flush=True,
                 )
         r = evaluate(model, test, tok, prefix, args.max_len, dev)
+        if dev == "cuda":
+            r["max_mem_gb"] = torch.cuda.max_memory_allocated() / 2**30
+            print(f"пик памяти GPU: {r['max_mem_gb']:.1f} ГБ")
         print(f"\n== эпоха {epoch + 1}: тест ({r['ms_per_doc']:.1f} мс/объявление)\n{format_report(r)}\n", flush=True)
         torch.save(
             {"model": model.state_dict(), "opt": opt.state_dict(), "sched": sched.state_dict(), "epoch": epoch + 1},
