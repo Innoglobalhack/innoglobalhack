@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import type { Draft, McId, ProcessResponse } from './api/types';
 import { isMcId, parseMcId } from './api/types';
-import { processAd, USE_MOCK } from './api/client';
+import { processAd, regenerateDraft, USE_MOCK } from './api/client';
 import { CATEGORIES, MC_IDS } from './data/categories';
 import examplesRaw from './data/examples.json';
 import { HighlightedText } from './components/HighlightedText';
@@ -444,6 +444,10 @@ export default function App() {
                 score={result?.scores?.[d.mcId]}
                 onChange={(nd) => setDrafts((ds) => ds.map((x) => (x.mcId === nd.mcId ? nd : x)))}
                 onRemove={() => setDrafts((ds) => ds.filter((x) => x.mcId !== d.mcId))}
+                onRegenerate={async () => {
+                  const newDraft = await regenerateDraft(description, d.mcId);
+                  setDrafts((ds) => ds.map((x) => (x.mcId === d.mcId ? newDraft : x)));
+                }}
               />
             ))}
 

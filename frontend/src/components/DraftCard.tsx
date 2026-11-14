@@ -128,14 +128,11 @@ export function DraftCard({ draft, score, onChange, onRemove, onRegenerate }: Pr
               <button type="button" className="btn btn-soft" onClick={onRemove}>
                 Убрать
               </button>
-
             </div>
           </>
         )}
       </div>
-      {showPreview && (
-        <PreviewModal draft={draft} onClose={() => setShowPreview(false)} />
-      )}
+      {showPreview && <PreviewModal draft={draft} onClose={() => setShowPreview(false)} />}
     </article>
   );
 }

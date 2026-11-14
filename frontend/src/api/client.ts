@@ -1,4 +1,4 @@
-import type { ProcessRequest, ProcessResponse } from './types';
+import type { Draft, McId, ProcessRequest, ProcessResponse } from './types';
 import { mockProcess } from './mock';
 
 export const USE_MOCK = import.meta.env.VITE_USE_MOCK === 'true';
@@ -32,4 +32,27 @@ export async function processAd(
     if (!data || !Array.isArray(data.drafts)) throw new Error('Ответ без поля drafts');
   }
   return { data, ms: Math.round(performance.now() - t0) };
+}
+
+export async function regenerateDraft(description: string, mcId: McId): Promise<Draft> {
+  if (USE_MOCK) {
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    const mockRes = await mockProcess({ description, mcId });
+    const found = mockRes.drafts.find((d) => d.mcId === mcId);
+    if (found) return found;
+    throw new Error('Услуга не найдена в тексте (мок)');
+  }
+
+  const res = await fetch(`${API_URL}/regenerate`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ description, mcId }),
+  });
+
+  if (!res.ok) {
+    const body = await res.text().catch(() => '');
+    throw new Error(`Ошибка регенерации: ${res.status}${body ? `: ${body.slice(0, 200)}` : ''}`);
+  }
+
+  return (await res.json()) as Draft;
 }
