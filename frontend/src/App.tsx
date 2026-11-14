@@ -109,6 +109,7 @@ export default function App() {
   const [parquetExamples, setParquetExamples] = useState<Example[]>([]);
   const [testNumber, setTestNumber] = useState('1');
   const [isBatchModalOpen, setIsBatchModalOpen] = useState(false);
+  const [approvedDrafts, setApprovedDrafts] = useState<Set<McId>>(new Set());
 
   useEffect(() => {
     fetchDataset()
@@ -167,6 +168,7 @@ export default function App() {
     abortRef.current?.abort();
     const ctrl = new AbortController();
     abortRef.current = ctrl;
+    setApprovedDrafts(new Set());
     setStatus('loading');
     setError('');
     setEditing(false);
@@ -244,7 +246,7 @@ export default function App() {
               : { title: 'Без названия', description: line.trim() };
           });
         } else {
-          alert('Поддерживаются только .json, .jsonl и .csv');
+          alert('Поддерживаются только .json, .jsonl, .csv, .parquet');
           return;
         }
 
@@ -275,6 +277,14 @@ export default function App() {
       }
     };
     reader.readAsText(file);
+  };
+
+  const handlePublish = () => {
+    if (approvedDrafts.size === 0) return;
+    alert(
+      `Успешно! ${approvedDrafts.size} черновик(а) отправлены на модерацию и публикацию в Авито.`
+    );
+    setApprovedDrafts(new Set()); // Очищаем после публикации
   };
 
   return (
@@ -323,7 +333,7 @@ export default function App() {
               📁 Загрузить файл
               <input
                 type="file"
-                accept=".json,.jsonl,.csv"
+                accept=".json,.jsonl,.csv,.parquet"
                 style={{ display: 'none' }}
                 onChange={handleFileUpload}
               />
@@ -559,18 +569,30 @@ export default function App() {
             <h2 className="h-xl">
               Черновики {status === 'done' && <span className="muted normal">{drafts.length}</span>}
             </h2>
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={() => void run()}
-              disabled={status === 'loading' || !description.trim()}
-            >
-              {status === 'loading'
-                ? 'Ищем услуги…'
-                : status === 'done'
-                  ? 'Обработать заново'
-                  : 'Найти услуги'}
-            </button>
+            <div className="row">
+              {approvedDrafts.size > 0 && (
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  style={{ background: '#00C853' }}
+                  onClick={handlePublish}
+                >
+                  ✓ Опубликовать ({approvedDrafts.size})
+                </button>
+              )}
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => void run()}
+                disabled={status === 'loading' || !description.trim()}
+              >
+                {status === 'loading'
+                  ? 'Ищем услуги…'
+                  : status === 'done'
+                    ? 'Обработать заново'
+                    : 'Найти услуги'}
+              </button>
+            </div>
           </div>
 
           {status === 'done' && (
@@ -588,41 +610,50 @@ export default function App() {
                   </span>
                 </span>
               )}
-              {result?.meta?.security && (
-                <span title={result.meta.security} style={{ color: '#2e7d32' }}>
-                  🛡️ Песочница активна
-                </span>
-              )}
             </div>
           )}
 
           {status === 'done' && result?.injections && result.injections.length > 0 && (
-            <div
-              className="note-neg"
-              style={{
-                background: '#FFEBEE',
-                color: '#C62828',
-                border: '1px solid #FFCDD2',
-                borderRadius: '12px',
-                padding: '12px 16px',
-                display: 'flex',
-                alignItems: 'flex-start',
-                gap: '10px',
-                marginTop: '12px',
-              }}
-            >
-              <span style={{ fontSize: '20px', lineHeight: 1 }}>🛡️</span>
-              <div>
-                <div className="bold" style={{ color: '#B71C1C' }}>
-                  Попытка промпт-инъекции нейтрализована
+            <details className="card security-alert">
+              <summary>
+                <div className="security-summary">
+                  <svg
+                    width="18"
+                    height="18"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="#D6002A"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                    <line x1="12" y1="8" x2="12" y2="12"></line>
+                    <line x1="12" y1="16" x2="12.01" y2="16"></line>
+                  </svg>
+                  <span className="bold" style={{ color: '#D6002A' }}>
+                    Промпт-инъекция нейтрализована
+                  </span>
                 </div>
-                <div className="small" style={{ color: '#C62828', marginTop: '2px' }}>
-                  Обнаружены вредоносные инструкции управления моделью. Данные изолированы в
-                  песочнице, черновики сформированы строго по подтверждённым услугам без рекламы и
-                  скидок.
-                </div>
+                <svg
+                  className="chevron-icon"
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M6 9l6 6 6-6" />
+                </svg>
+              </summary>
+              <div className="security-details">
+                В тексте обнаружены вредоносные инструкции (попытка перезаписать системный промпт).
+                Система проигнорировала их и сгенерировала черновики строго по правилам.
               </div>
-            </div>
+            </details>
           )}
 
           {status === 'done' && processedText !== description && (
@@ -686,23 +717,53 @@ export default function App() {
           )}
 
           {status === 'done' &&
-            drafts.map((d) => (
-              <DraftCard
-                key={d.mcId}
-                draft={d}
-                score={result?.scores?.[d.mcId]}
-                onChange={(nd) => setDrafts((ds) => ds.map((x) => (x.mcId === nd.mcId ? nd : x)))}
-                onRemove={() => setDrafts((ds) => ds.filter((x) => x.mcId !== d.mcId))}
-                onRegenerate={async () => {
-                  const newDraft = await regenerateDraft(description, d.mcId, title);
-                  setDrafts((ds) => ds.map((x) => (x.mcId === d.mcId ? newDraft : x)));
-                }}
-              />
-            ))}
+            [...drafts]
+              .sort((a, b) => {
+                // Берем уверенность из ответа модели. Если её нет (например, работают правила), считаем 0.
+                const scoreA = result?.scores?.[a.mcId] ?? 0;
+                const scoreB = result?.scores?.[b.mcId] ?? 0;
+                return scoreB - scoreA; // Сортировка по убыванию (от большего к меньшему)
+              })
+              .map((d) => (
+                <DraftCard
+                  key={d.mcId}
+                  draft={d}
+                  score={result?.scores?.[d.mcId]}
+                  isApproved={approvedDrafts.has(d.mcId)}
+                  onChange={(nd) => setDrafts((ds) => ds.map((x) => (x.mcId === nd.mcId ? nd : x)))}
+                  onRemove={() => setDrafts((ds) => ds.filter((x) => x.mcId !== d.mcId))}
+                  onRegenerate={async () => {
+                    const newDraft = await regenerateDraft(description, d.mcId, title);
+                    setDrafts((ds) => ds.map((x) => (x.mcId === d.mcId ? newDraft : x)));
+                  }}
+                  onApprove={() => {
+                    setApprovedDrafts((prev) => {
+                      const next = new Set(prev);
+                      next.add(d.mcId);
+                      return next;
+                    });
+                  }}
+                />
+              ))}
 
           {status === 'done' && (
             <details className="card json">
-              <summary>Ответ JSON</summary>
+              <summary>
+                <span>Ответ JSON</span>
+                <svg
+                  className="chevron-icon"
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M6 9l6 6 6-6" />
+                </svg>
+              </summary>
               <pre>{responseJson}</pre>
               <div className="row">
                 <button

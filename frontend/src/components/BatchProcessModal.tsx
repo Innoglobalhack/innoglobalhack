@@ -1,6 +1,7 @@
 import { useState, useRef, ChangeEvent } from 'react';
 import type { McId, TargetMcId, Draft } from '../api/types';
 import { processAd } from '../api/client';
+import { parquetReadObjects } from 'hyparquet';
 import { CATEGORIES } from '../data/categories';
 
 interface Props {
@@ -27,6 +28,17 @@ interface BatchResult {
   drafts: Draft[];
 }
 
+interface ParquetRow {
+  description?: string;
+  categories?: string[];
+}
+
+interface JsonRow {
+  description?: string;
+  mcId?: number;
+  found_microcategories?: { mcId: TargetMcId }[];
+}
+
 export function BatchProcessModal({ onClose }: Props) {
   const [status, setStatus] = useState<'idle' | 'loading' | 'done'>('idle');
   const [progress, setProgress] = useState(0);
@@ -46,6 +58,28 @@ export function BatchProcessModal({ onClose }: Props) {
       const text = await file.text();
       let items: { description: string; mcId: number; expected: TargetMcId[] }[] = [];
 
+      // 0. Парсим Parquet
+      if (file.name.endsWith('.parquet')) {
+        const arrayBuffer = await file.arrayBuffer();
+        const data = await parquetReadObjects({ file: arrayBuffer });
+        const catNameToId: Record<string, TargetMcId> = {};
+        (Object.keys(CATEGORIES) as unknown as string[]).forEach((id) => {
+          const numId = Number(id) as McId;
+          if (numId !== 101) catNameToId[CATEGORIES[numId].name] = numId as TargetMcId;
+        });
+        items = (data as ParquetRow[]).map((row) => {
+          const cats: string[] = row.categories || [];
+          const expected = cats
+            .map((cName) => catNameToId[cName])
+            .filter((id): id is TargetMcId => id !== undefined);
+
+          return {
+            description: row.description || '',
+            mcId: 101,
+            expected,
+          };
+        });
+      }
       // 1. Парсим JSONL (построчно)
       if (file.name.endsWith('.jsonl')) {
         const lines = text.split('\n').filter((l) => l.trim());
@@ -62,17 +96,11 @@ export function BatchProcessModal({ onClose }: Props) {
       else if (file.name.endsWith('.json')) {
         const parsed = JSON.parse(text);
         const arr = Array.isArray(parsed) ? parsed : [parsed];
-        items = arr.map(
-          (obj: {
-            description?: string;
-            mcId?: number;
-            found_microcategories?: { mcId: TargetMcId }[];
-          }) => ({
-            description: obj.description || '',
-            mcId: obj.mcId || 101,
-            expected: (obj.found_microcategories || []).map((m) => m.mcId),
-          })
-        );
+        items = (arr as JsonRow[]).map((obj) => ({
+          description: obj.description || '',
+          mcId: obj.mcId || 101,
+          expected: (obj.found_microcategories || []).map((m) => m.mcId),
+        }));
       }
       // 3. Парсим CSV
       else if (file.name.endsWith('.csv')) {
@@ -232,13 +260,13 @@ export function BatchProcessModal({ onClose }: Props) {
             </svg>
             <p className="bold">Нажмите, чтобы загрузить файл</p>
             <p className="muted text-center">
-              Форматы: .json, .jsonl, .csv
+              Форматы: .json, .jsonl, .csv, .parquet
               <br />
               Для расчета точности (F1) файл должен содержать поле <b>found_microcategories</b>
             </p>
             <input
               type="file"
-              accept=".json,.jsonl,.csv"
+              accept=".json,.jsonl,.csv,.parquet"
               style={{ display: 'none' }}
               ref={fileInputRef}
               onChange={handleFile}

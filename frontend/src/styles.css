@@ -480,24 +480,37 @@ textarea.input {
   }
 }
 .json {
-  padding: 16px 20px;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
+  padding: 0;
+  overflow: hidden;
 }
 .json summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 16px 20px;
   cursor: pointer;
   font-weight: 700;
-  min-height: 28px;
+  font-size: 16px;
+  list-style: none;
+  transition: background 0.2s;
+}
+.json summary:hover {
+  background: var(--soft);
+}
+.json summary::-webkit-details-marker {
+  display: none;
 }
 .json pre {
-  margin: 12px 0;
+  margin: 0 20px 16px;
   padding: 14px;
   border-radius: 12px;
   background: var(--soft);
   overflow-x: auto;
   font-size: 13px;
   line-height: 1.55;
+}
+.json .row {
+  padding: 0 20px 20px;
 }
 
 @media (max-width: 720px) {
@@ -1420,4 +1433,53 @@ textarea.input {
   font-size: 11px;
   color: #707070;
   margin-top: 4px;
+}
+
+/* --- Алерт безопасности --- */
+.security-alert {
+  overflow: hidden;
+  margin-bottom: 16px;
+}
+
+.security-alert summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 16px 20px;
+  cursor: pointer;
+  list-style: none;
+  background: #ffebee;
+}
+
+.security-alert summary::-webkit-details-marker {
+  display: none;
+}
+
+.security-summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.security-details {
+  padding: 16px 20px;
+  font-size: 14px;
+  color: var(--text-2);
+  line-height: 1.5;
+  background: #fff;
+}
+
+/* --- Черновики --- */
+.draft-approved {
+  box-shadow: 0 0 0 2px #00c853 !important;
+  background: #f4fff8;
+}
+.chevron-icon {
+  color: var(--text-2);
+  transition: transform 0.2s ease;
+  flex-shrink: 0;
+}
+
+details[open] .chevron-icon {
+  transform: rotate(180deg);
 }

@@ -108,7 +108,8 @@ export async function mockProcess(req: ProcessRequest): Promise<ProcessResponse>
       classifier: 'mock',
       generator: 'mock',
       ms: 400,
-      security: 'Песочница и канарейка активны' + (injections.length ? ' (инъекция нейтрализована)' : ''),
+      security:
+        'Песочница и канарейка активны' + (injections.length ? ' (инъекция нейтрализована)' : ''),
     },
   };
 }
