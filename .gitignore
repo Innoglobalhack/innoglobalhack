@@ -20,7 +20,8 @@ Thumbs.db
 EXPERIMENT_LOG.md
 ml/artifacts/
 ml/runs/
-models/
+**/models/*
+!**/models/.gitkeep
 
 # Python
 .venv/
