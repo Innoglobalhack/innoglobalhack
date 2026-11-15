@@ -24,6 +24,7 @@ interface Stats {
   fp: number;
   fn: number;
   f1Score: number;
+  hasGroundTruth: boolean;
 }
 
 interface BatchResult {
@@ -73,6 +74,7 @@ export function BatchProcessModal({ onClose, initialData, onLoadSingleAd }: Prop
       fp: 0,
       fn: 0,
       f1Score: 0,
+      hasGroundTruth: false,
     };
 
     const results: BatchResult[] = [];
@@ -84,16 +86,17 @@ export function BatchProcessModal({ onClose, initialData, onLoadSingleAd }: Prop
         const { data } = await processAd({
           description: item.description,
           mcId: item.mcId as McId,
-          title: item.title,
+          title: item.title || undefined,
         });
 
         itemDrafts = data.drafts;
 
         currentStats.processed++;
-        const predIds = data.drafts.map((d) => d.mcId);
-        const expectedIds = item.expected;
+        const predIds = data.drafts.map((d) => Number(d.mcId));
+        const expectedIds = item.expected.map((id) => Number(id));
 
         if (expectedIds.length > 0) {
+          currentStats.hasGroundTruth = true;
           const truePositives = predIds.filter((id) => expectedIds.includes(id)).length;
           currentStats.tp += truePositives;
           currentStats.fp += predIds.length - truePositives;
@@ -197,7 +200,6 @@ export function BatchProcessModal({ onClose, initialData, onLoadSingleAd }: Prop
             ? headers.indexOf('description')
             : headers.indexOf('descriptions');
         const titleIdx = headers.indexOf('title');
-        const idIdx = headers.indexOf('testcase');
         const catsIdx = headers.indexOf('microcats');
 
         if (descIdx === -1) {
@@ -212,36 +214,25 @@ export function BatchProcessModal({ onClose, initialData, onLoadSingleAd }: Prop
             try {
               const parsed = JSON.parse(row[catsIdx]);
               if (Array.isArray(parsed)) {
-                expected = parsed.filter((id): id is TargetMcId =>
-                  [102, 103, 104, 105, 106].includes(id)
-                );
-              }
-            } catch (e) {
-              console.warn('Не удалось распарсить microcats:', row[catsIdx], e);
-            }
-          }
-
-          // Если description — это массив строк (как в example-response.csv), склеиваем их
-          let desc = row[descIdx] || '';
-          if (desc.startsWith('[') && desc.endsWith(']')) {
-            try {
-              const parsedDesc = JSON.parse(desc);
-              if (Array.isArray(parsedDesc)) {
-                desc = parsedDesc.join('\n\n');
+                expected = parsed
+                  .map(Number)
+                  .filter((id): id is TargetMcId => [102, 103, 104, 105, 106].includes(id));
               }
             } catch {
-              // Если это не JSON-массив, оставляем как есть
+              try {
+                const parsedArray = row[catsIdx].replace(/\[|\]/g, '').split(',');
+                expected = parsedArray
+                  .map((s: string) => Number(s.trim()))
+                  .filter((id): id is TargetMcId => [102, 103, 104, 105, 106].includes(id));
+              } catch {
+                console.warn('Не удалось распарсить microcats:', row[catsIdx]);
+              }
             }
           }
 
           return {
-            title:
-              titleIdx !== -1
-                ? row[titleIdx]
-                : idIdx !== -1
-                  ? `Тест ${row[idIdx]}`
-                  : 'Без названия',
-            description: desc,
+            title: titleIdx !== -1 && row[titleIdx] ? row[titleIdx] : undefined,
+            description: row[descIdx] || '', // Берем текст как есть
             mcId: 101,
             expected,
           };
@@ -386,14 +377,26 @@ export function BatchProcessModal({ onClose, initialData, onLoadSingleAd }: Prop
                 <div className="stat-value">{stats.total}</div>
                 <div className="stat-label">Объявлений</div>
               </div>
-              <div className="stat-card" style={{ background: '#e6f9ed' }}>
-                <div className="stat-value" style={{ color: '#007a35' }}>
-                  {(stats.f1Score * 100).toFixed(1)}%
+
+              {/* КАРТОЧКА MICRO-F1 С ПРОВЕРКОЙ */}
+              <div
+                className="stat-card"
+                style={{ background: stats.hasGroundTruth ? '#e6f9ed' : '#f2f1f0' }}
+              >
+                <div
+                  className="stat-value"
+                  style={{ color: stats.hasGroundTruth ? '#007a35' : '#707070' }}
+                >
+                  {stats.hasGroundTruth ? `${(stats.f1Score * 100).toFixed(1)}%` : '—'}
                 </div>
-                <div className="stat-label" style={{ color: '#007a35' }}>
-                  Micro-F1
+                <div
+                  className="stat-label"
+                  style={{ color: stats.hasGroundTruth ? '#007a35' : '#707070' }}
+                >
+                  {stats.hasGroundTruth ? 'Micro-F1' : 'Нет эталона'}
                 </div>
               </div>
+
               <div className="stat-card">
                 <div className="stat-value" style={{ color: '#0068b3' }}>
                   {Math.round(stats.total / (stats.timeMs / 1000))}
