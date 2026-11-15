@@ -15,6 +15,7 @@ from app.categories import CATEGORIES
 from app.config import settings
 from app.pipeline import rules
 from app.pipeline.generator import generate, llm_enabled
+from app.pipeline.normalize import normalize_text
 from app.pipeline.rules import Detection
 from app.postprocess import sanitize_drafts
 from app.schemas import Draft, Evidence, Meta, ProcessRequest, ProcessResponse
@@ -32,9 +33,12 @@ _possible_paths = [
 DATA_PATH = next((p for p in _possible_paths if p.exists()), _possible_paths[0])
 
 
-def _model_text(req: ProcessRequest) -> str:
-    """Вход модели — как при обучении: title + description."""
-    return f"{req.title}\n{req.description}" if req.title else req.description
+def _model_text(req: ProcessRequest, normalize: bool = False) -> str:
+    """Вход модели — как при обучении: title + description, для новых моделей — после normalize_text."""
+    title, description = req.title or "", req.description
+    if normalize:
+        title, description = normalize_text(title), normalize_text(description)
+    return f"{title}\n{description}" if title else description
 
 
 def _make_cache_key(description: str, mc_id: int, title: str | None = None) -> str:
@@ -119,7 +123,7 @@ async def process(req: ProcessRequest) -> ProcessResponse:
         dets = [result.detections[mc] for mc in sorted(result.detections)]
     else:
         # Категории решает модель; цитаты и отрицания — по-прежнему от правил.
-        proba = await asyncio.to_thread(model.predict, _model_text(req))
+        proba = await asyncio.to_thread(model.predict, _model_text(req, model.normalize))
         scores = {mc: round(p, 4) for mc, p in proba.items() if mc != req.mcId}
         found = sorted(mc for mc, p in scores.items() if p >= model.threshold)
         dets = [result.detections.get(mc) or Detection(mc) for mc in found]
@@ -157,7 +161,7 @@ async def regenerate(req: ProcessRequest) -> Draft:
     model = getattr(app.state, "model", None)
     found = False
     if model is not None:
-        proba = await asyncio.to_thread(model.predict, _model_text(req))
+        proba = await asyncio.to_thread(model.predict, _model_text(req, model.normalize))
         found = proba.get(req.mcId, 0.0) >= model.threshold
     if not found and req.mcId not in result.detections:
         raise HTTPException(status_code=404, detail="Указанная услуга не найдена в тексте объявления")

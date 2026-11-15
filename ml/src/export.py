@@ -54,6 +54,8 @@ def main() -> None:
                 "max_len": max_len,
                 "chunk_chars": chunk_chars,
                 "threshold": args.threshold,
+                # обучена на нормализованном тексте (finetune.py --data без --raw): бэкенд нормализует вход так же
+                "normalize": bool(cfg.get("data")) and not cfg.get("raw"),
             },
             ensure_ascii=False,
             indent=1,
