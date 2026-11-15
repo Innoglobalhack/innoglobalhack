@@ -9,6 +9,7 @@ interface Props {
   onClose: () => void;
   initialData?:
     { description: string; mcId: number; expected: TargetMcId[]; title?: string }[] | null;
+  onLoadSingleAd: (title: string, description: string, mcId: number) => void;
 }
 
 interface Stats {
@@ -44,7 +45,7 @@ interface JsonRow {
   found_microcategories?: { mcId: TargetMcId }[];
 }
 
-export function BatchProcessModal({ onClose, initialData }: Props) {
+export function BatchProcessModal({ onClose, initialData, onLoadSingleAd }: Props) {
   const [status, setStatus] = useState<'idle' | 'loading' | 'done'>('idle');
   const [progress, setProgress] = useState(0);
   const [stats, setStats] = useState<Stats | null>(null);
@@ -251,7 +252,18 @@ export function BatchProcessModal({ onClose, initialData }: Props) {
         return;
       }
 
-      // Запускаем обработку
+      if (items.length === 0) {
+        alert('Файл пуст или не содержит данных');
+        setStatus('idle');
+        return;
+      }
+
+      if (items.length === 1) {
+        const item = items[0];
+        onLoadSingleAd(item.title || 'Без названия', item.description, item.mcId);
+        return;
+      }
+
       processItems(items);
     } catch {
       alert('Ошибка при чтении файла. Проверьте формат.');
@@ -338,10 +350,12 @@ export function BatchProcessModal({ onClose, initialData }: Props) {
               <line x1="12" y1="3" x2="12" y2="15" />
             </svg>
             <p className="bold">Нажмите, чтобы загрузить файл</p>
-            <p className="muted text-center">
+            <p className="muted text-center" style={{ marginTop: '8px', lineHeight: 1.5 }}>
               Форматы: .json, .jsonl, .csv, .parquet
               <br />
-              Для расчета точности (F1) файл должен содержать поле <b>found_microcategories</b>
+              Для расчета точности (F1) файл
+              <br />
+              должен содержать поле <b>found_microcategories</b>
             </p>
             <input
               type="file"
