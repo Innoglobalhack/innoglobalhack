@@ -39,6 +39,8 @@ class EncoderClassifier:
         self.max_len: int = cfg["max_len"]
         self.chunk_chars: int = cfg["chunk_chars"]
         self.threshold: float = cfg["threshold"]
+        # модель обучена на нормализованном тексте (normalize.py) — вход нужно нормализовать так же
+        self.normalize: bool = cfg.get("normalize", False)
         self.tok = AutoTokenizer.from_pretrained(d / "encoder")
         self.encoder = AutoModel.from_pretrained(d / "encoder").eval()
         self.head = torch.nn.Linear(2 * self.encoder.config.hidden_size, len(self.labels))

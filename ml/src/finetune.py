@@ -13,6 +13,7 @@ import json
 import random
 import re
 import time
+from pathlib import Path
 
 import numpy as np
 import torch
@@ -60,6 +61,17 @@ class DocClassifier(nn.Module):
 
 
 CHUNK = {"chars": 1000}  # размер куска; для длинноконтекстных моделей — весь текст одним куском
+
+
+def load_prepared(data_dir: str, split: str, raw: bool = False) -> list[Example]:
+    """train/test.parquet из prepare_data.py; text — нормализованные title + "\\n" + description."""
+    import pandas as pd
+
+    out = []
+    for _, r in pd.read_parquet(Path(data_dir) / f"{split}.parquet").iterrows():
+        title, desc = (r.title or "", r.description) if raw else (r.text.split("\n", 1) + [""])[:2]
+        out.append(Example(str(r.id), title, desc, {int(x) for x in r["labels"]}, int(r.mc_id)))
+    return out
 
 
 def make_batch(examples: list[Example], tok, prefix: str, max_len: int, dev: str):
@@ -115,6 +127,8 @@ def main() -> None:
     ap.add_argument("--dev-frac", type=float, default=0.0, help="доля уникальных текстов трейна в dev; 0 — без dev")
     ap.add_argument("--eval-every", type=int, default=250, help="замер на dev каждые N шагов")
     ap.add_argument("--patience", type=int, default=3, help="замеров без улучшения dev-loss до остановки")
+    ap.add_argument("--data", default=None, help="папка с train/test.parquet из prepare_data.py (ветка data-pipeline)")
+    ap.add_argument("--raw", action="store_true", help="с --data: сырые title/description вместо нормализованного text")
     args = ap.parse_args()
 
     random.seed(args.seed)
@@ -122,7 +136,11 @@ def main() -> None:
     torch.manual_seed(args.seed)
     dev = device()
     name, prefix = ENCODERS[args.encoder]
-    train, test = load("train"), load("test")
+    train, test = (
+        (load_prepared(args.data, "train", args.raw), load_prepared(args.data, "test", args.raw))
+        if args.data
+        else (load("train"), load("test"))
+    )
     if args.dedup:
         seen, uniq = set(), []
         for e in train:
@@ -158,6 +176,7 @@ def main() -> None:
         train, test, args.epochs = train[:56] + longest, test[:16], 1
         dev_set = dev_set[:16]
     tag = (f"lora{args.lora}" if args.lora else "full") + (f"-c{args.chunk_chars}" if args.chunk_chars != 1000 else "")
+    tag += "-newdata" + ("-raw" if args.raw else "") if args.data else ""
     tag += ("-dedup" if args.dedup else "") + ("-putty" if args.fix_putty else "") + ("-dev" if dev_set else "")
     out_dir = ARTIFACTS / f"ft-{args.encoder}-{tag}{'-smoke' if args.smoke else ''}"
     out_dir.mkdir(parents=True, exist_ok=True)
