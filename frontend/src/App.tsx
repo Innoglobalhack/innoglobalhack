@@ -77,6 +77,8 @@ export default function App() {
       }[]
     | null
   >(null);
+  const [dismissedInjection, setDismissedInjection] = useState(false);
+  const [dismissedTextChanged, setDismissedTextChanged] = useState(false);
 
   useEffect(() => {
     fetchDataset()
@@ -118,6 +120,8 @@ export default function App() {
     if (!fromParquet) {
       setActiveParquetTest(null);
     }
+    setDismissedInjection(false);
+    setDismissedTextChanged(false);
   };
 
   const loadRandomParquetExample = () => {
@@ -146,10 +150,18 @@ export default function App() {
     abortRef.current?.abort();
     const ctrl = new AbortController();
     abortRef.current = ctrl;
-    setApprovedDrafts(new Set());
+
+    const textChanged = description !== processedText;
+    if (textChanged) {
+      setApprovedDrafts(new Set());
+    }
+
+    setDismissedInjection(false);
+    setDismissedTextChanged(false);
     setStatus('loading');
     setError('');
     setEditing(false);
+
     try {
       const { data, ms } = await processAd({ description, mcId, title }, ctrl.signal);
       const seen = new Set<McId>();
@@ -159,9 +171,24 @@ export default function App() {
         seen.add(d.mcId);
         unique.push(d);
       }
+
       setResult(data);
-      setDrafts(unique);
       setMs(ms);
+
+      if (textChanged) {
+        setDrafts(unique);
+      } else {
+        setDrafts(
+          unique.map((newDraft) => {
+            const existing = drafts.find((d) => d.mcId === newDraft.mcId);
+            if (existing && approvedDrafts.has(newDraft.mcId)) {
+              return existing;
+            }
+            return newDraft;
+          })
+        );
+      }
+
       setProcessedText(description);
       setStatus('done');
     } catch (e) {
@@ -274,6 +301,18 @@ export default function App() {
       `Успешно! ${approvedDrafts.size} черновик(а) отправлены на модерацию и публикацию в Авито.`
     );
     setApprovedDrafts(new Set()); // Очищаем после публикации
+  };
+
+  const handleToggleApprove = (mcId: McId) => {
+    setApprovedDrafts((prev) => {
+      const next = new Set(prev);
+      if (next.has(mcId)) {
+        next.delete(mcId);
+      } else {
+        next.add(mcId);
+      }
+      return next;
+    });
   };
 
   return (
@@ -399,10 +438,9 @@ export default function App() {
               <button
                 type="button"
                 className="chip-btn"
-                style={{ background: '#ffebee', color: '#c62828', fontWeight: 600 }}
                 onClick={() => loadExample(INJECTION_EXAMPLE)}
               >
-                🛡️ Инъекция
+                Инъекция
               </button>
             </div>
 
@@ -430,12 +468,11 @@ export default function App() {
                 >
                   ОК
                 </button>
+                <div className="divider-vertical" />
                 <button
                   type="button"
                   className="chip-btn"
                   style={{
-                    background: '#e6f0ff',
-                    color: '#0068b3',
                     minHeight: '28px',
                     padding: '0 12px',
                   }}
@@ -525,6 +562,7 @@ export default function App() {
                   setExpected(null);
                   setIsParquetSource(false);
                   setActiveParquetTest(null);
+                  setDismissedTextChanged(false);
                 }}
               />
               <div className="row">
@@ -542,7 +580,7 @@ export default function App() {
                 <h1>{title || 'Без заголовка'}</h1>
                 <div className="row" style={{ gap: '8px', alignItems: 'center' }}>
                   {isParquetSource && activeParquetTest && (
-                    <span className="chip chip-dark" style={{ background: '#0068b3' }}>
+                    <span className="chip chip-dark" style={{ background: '#000000' }}>
                       Тест из базы #{activeParquetTest}
                     </span>
                   )}
@@ -562,7 +600,6 @@ export default function App() {
                       strokeWidth="2"
                       strokeLinecap="round"
                       strokeLinejoin="round"
-                      style={{ marginRight: '6px' }}
                     >
                       <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
                       <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
@@ -664,7 +701,7 @@ export default function App() {
                   style={{ background: '#00C853' }}
                   onClick={handlePublish}
                 >
-                  ✓ Опубликовать ({approvedDrafts.size})
+                  Опубликовать ({approvedDrafts.size})
                 </button>
               )}
               <button
@@ -700,54 +737,90 @@ export default function App() {
             </div>
           )}
 
-          {status === 'done' && result?.injections && result.injections.length > 0 && (
-            <details className="card security-alert">
-              <summary>
-                <div className="security-summary">
+          {status === 'done' &&
+            result?.injections &&
+            result.injections.length > 0 &&
+            !dismissedInjection && (
+              <details className="warning-box">
+                <summary>
+                  <div className="warning-title-group">
+                    <svg
+                      width="18"
+                      height="18"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    >
+                      <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                      <line x1="12" y1="8" x2="12" y2="12"></line>
+                      <line x1="12" y1="16" x2="12.01" y2="16"></line>
+                    </svg>
+                    Промпт-инъекция нейтрализована
+                  </div>
+                  <div className="row" style={{ gap: '12px', alignItems: 'center' }}>
+                    <svg
+                      className="chevron-icon"
+                      width="16"
+                      height="16"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    >
+                      <path d="M6 9l6 6 6-6" />
+                    </svg>
+                    <div
+                      className="close-warning-btn"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        setDismissedInjection(true);
+                      }}
+                    >
+                      ✕
+                    </div>
+                  </div>
+                </summary>
+                <div className="warning-content">
+                  В тексте обнаружены вредоносные инструкции (попытка перезаписать системный
+                  промпт). Система проигнорировала их и сгенерировала черновики строго по правилам.
+                </div>
+              </details>
+            )}
+
+          {status === 'done' && processedText !== description && !dismissedTextChanged && (
+            <div className="warning-box">
+              <div className="warning-header" style={{ cursor: 'default' }}>
+                <div className="warning-title-group">
                   <svg
                     width="18"
                     height="18"
                     viewBox="0 0 24 24"
                     fill="none"
-                    stroke="#D6002A"
+                    stroke="currentColor"
                     strokeWidth="2"
                     strokeLinecap="round"
                     strokeLinejoin="round"
                   >
-                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
-                    <line x1="12" y1="8" x2="12" y2="12"></line>
-                    <line x1="12" y1="16" x2="12.01" y2="16"></line>
+                    <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
+                    <line x1="12" y1="9" x2="12" y2="13"></line>
+                    <line x1="12" y1="17" x2="12.01" y2="17"></line>
                   </svg>
-                  <span className="bold" style={{ color: '#D6002A' }}>
-                    Промпт-инъекция нейтрализована
-                  </span>
+                  Текст объявления изменён
                 </div>
-                <svg
-                  className="chevron-icon"
-                  width="16"
-                  height="16"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <path d="M6 9l6 6 6-6" />
-                </svg>
-              </summary>
-              <div className="security-details">
-                В тексте обнаружены вредоносные инструкции (попытка перезаписать системный промпт).
-                Система проигнорировала их и сгенерировала черновики строго по правилам.
+                <div className="close-warning-btn" onClick={() => setDismissedTextChanged(true)}>
+                  ✕
+                </div>
               </div>
-            </details>
-          )}
-
-          {status === 'done' && processedText !== description && (
-            <div className="note-neg" style={{ background: '#FFF1DC', color: '#8A4B00' }}>
-              <div>
-                <div className="bold">Текст объявления изменён</div>
-                <div className="small">Нажмите «Обработать заново», чтобы обновить черновики.</div>
+              <div className="warning-content">
+                {approvedDrafts.size > 0
+                  ? 'Внимание! При нажатии «Найти услуги» все одобренные черновики будут сброшены, так как изменился исходный текст.'
+                  : 'Нажмите «Обработать заново», чтобы обновить черновики.'}
               </div>
             </div>
           )}
@@ -806,10 +879,9 @@ export default function App() {
           {status === 'done' &&
             [...drafts]
               .sort((a, b) => {
-                // Берем уверенность из ответа модели. Если её нет (например, работают правила), считаем 0.
                 const scoreA = result?.scores?.[a.mcId] ?? 0;
                 const scoreB = result?.scores?.[b.mcId] ?? 0;
-                return scoreB - scoreA; // Сортировка по убыванию (от большего к меньшему)
+                return scoreB - scoreA;
               })
               .map((d) => (
                 <DraftCard
@@ -817,19 +889,28 @@ export default function App() {
                   draft={d}
                   score={result?.scores?.[d.mcId]}
                   isApproved={approvedDrafts.has(d.mcId)}
-                  onChange={(nd) => setDrafts((ds) => ds.map((x) => (x.mcId === nd.mcId ? nd : x)))}
-                  onRemove={() => setDrafts((ds) => ds.filter((x) => x.mcId !== d.mcId))}
+                  onChange={(nd) => {
+                    setDrafts((ds) => ds.map((x) => (x.mcId === nd.mcId ? nd : x)));
+                    setApprovedDrafts((prev) => {
+                      if (!prev.has(nd.mcId)) return prev;
+                      const next = new Set(prev);
+                      next.delete(nd.mcId);
+                      return next;
+                    });
+                  }}
+                  onRemove={() => {
+                    setDrafts((ds) => ds.filter((x) => x.mcId !== d.mcId));
+                    setApprovedDrafts((prev) => {
+                      const next = new Set(prev);
+                      next.delete(d.mcId);
+                      return next;
+                    });
+                  }}
                   onRegenerate={async () => {
                     const newDraft = await regenerateDraft(description, d.mcId, title);
                     setDrafts((ds) => ds.map((x) => (x.mcId === d.mcId ? newDraft : x)));
                   }}
-                  onApprove={() => {
-                    setApprovedDrafts((prev) => {
-                      const next = new Set(prev);
-                      next.add(d.mcId);
-                      return next;
-                    });
-                  }}
+                  onToggleApprove={() => handleToggleApprove(d.mcId)}
                 />
               ))}
 

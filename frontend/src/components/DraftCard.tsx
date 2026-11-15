@@ -10,7 +10,7 @@ interface Props {
   onChange: (d: Draft) => void;
   onRemove: () => void;
   onRegenerate: () => Promise<void>;
-  onApprove: () => void;
+  onToggleApprove: () => void;
 }
 
 export function DraftCard({
@@ -20,7 +20,7 @@ export function DraftCard({
   onChange,
   onRemove,
   onRegenerate,
-  onApprove,
+  onToggleApprove,
 }: Props) {
   const [editing, setEditing] = useState(false);
   const [title, setTitle] = useState(draft.title ?? '');
@@ -78,7 +78,7 @@ export function DraftCard({
         <div className="row" style={{ gap: '8px' }}>
           {isApproved && (
             <span className="confidence-badge" style={{ background: '#00C853', color: '#fff' }}>
-              ✓ Одобрено
+              Одобрено
             </span>
           )}
           {score !== undefined && !isApproved && (
@@ -156,20 +156,42 @@ export function DraftCard({
                 className="row"
                 style={{ justifyContent: 'space-between', alignItems: 'center', marginTop: '12px' }}
               >
-                <div className="row" style={{ gap: '6px' }}>
+                <div className="row" style={{ gap: '8px' }}>
                   <button type="button" className="btn btn-soft" onClick={() => setEditing(true)}>
-                    Редактировать
+                    <svg
+                      width="16"
+                      height="16"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    >
+                      <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
+                      <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
+                    </svg>
+                    Изменить
                   </button>
 
-                  {/* НОВАЯ КНОПКА ОДОБРИТЬ */}
-                  {!isApproved && (
+                  {/* Кнопка переключения статуса */}
+                  {isApproved ? (
                     <button
                       type="button"
                       className="btn btn-soft"
-                      style={{ background: '#e6f9ed', color: '#007a35' }}
-                      onClick={onApprove}
+                      onClick={onToggleApprove}
+                      title={'Не готово к публикации'}
                     >
-                      ✓ Одобрить
+                      Отменить
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="btn btn-primary" // Черная кнопка
+                      onClick={onToggleApprove}
+                      title={'Готово к публикации'}
+                    >
+                      Одобрить
                     </button>
                   )}
                 </div>
