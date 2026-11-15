@@ -118,6 +118,5 @@ uv run python src/finetune.py --data ../data/v4 --encoder rumodernbert --epochs 
 uv run python src/export.py --model-dir artifacts/<папка из лога обучения> --out ../backend/models/rumodernbert-v4
 ```
 
-Веса v4 обучены на `transformers` 4.57.1 (GPU-сервер), та же версия закреплена в `backend/`: в 5.x ModernBERT при
-тех же весах даёт другие вероятности. В `ml/uv.lock` сейчас 5.23.0, поэтому для повторения обучения после
-`uv sync` поставьте `uv pip install transformers==4.57.1`.
+`transformers` закреплён на 4.57.1 и в `ml/`, и в `backend/` (как на GPU-сервере, где обучена v4): в 5.x
+ModernBERT при тех же весах даёт другие вероятности.
