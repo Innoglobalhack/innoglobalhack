@@ -3,10 +3,12 @@ import type { McId, TargetMcId, Draft } from '../api/types';
 import { processAd } from '../api/client';
 import { parquetReadObjects } from 'hyparquet';
 import { CATEGORIES } from '../data/categories';
+import { parseCSV } from '../utils/csv';
 
 interface Props {
   onClose: () => void;
-  initialData?: { description: string; mcId: number; expected: TargetMcId[] }[] | null;
+  initialData?:
+    { description: string; mcId: number; expected: TargetMcId[]; title?: string }[] | null;
 }
 
 interface Stats {
@@ -30,11 +32,13 @@ interface BatchResult {
 }
 
 interface ParquetRow {
+  title?: string;
   description?: string;
   categories?: string[];
 }
 
 interface JsonRow {
+  title?: string;
   description?: string;
   mcId?: number;
   found_microcategories?: { mcId: TargetMcId }[];
@@ -48,7 +52,7 @@ export function BatchProcessModal({ onClose, initialData }: Props) {
   const [resultsData, setResultsData] = useState<BatchResult[]>([]);
 
   const processItems = async (
-    items: { description: string; mcId: number; expected: TargetMcId[] }[]
+    items: { description: string; mcId: number; expected: TargetMcId[]; title?: string }[]
   ) => {
     if (!items || items.length === 0) return;
 
@@ -74,11 +78,15 @@ export function BatchProcessModal({ onClose, initialData }: Props) {
 
     for (let i = 0; i < items.length; i++) {
       const item = items[i];
+      let itemDrafts: Draft[] = [];
       try {
         const { data } = await processAd({
           description: item.description,
           mcId: item.mcId as McId,
+          title: item.title,
         });
+
+        itemDrafts = data.drafts;
 
         currentStats.processed++;
         const predIds = data.drafts.map((d) => d.mcId);
@@ -97,13 +105,18 @@ export function BatchProcessModal({ onClose, initialData }: Props) {
               currentStats.categories[d.mcId]++;
             }
           });
-          results.push({ index: i + 1, description: item.description, drafts: data.drafts });
         } else {
           currentStats.empty++;
         }
       } catch {
         currentStats.errors++;
       }
+
+      results.push({
+        index: i + 1,
+        description: item.description,
+        drafts: itemDrafts,
+      });
 
       if (i % Math.max(1, Math.floor(items.length / 100)) === 0) {
         setProgress(Math.round(((i + 1) / items.length) * 100));
@@ -132,7 +145,8 @@ export function BatchProcessModal({ onClose, initialData }: Props) {
 
     try {
       const text = await file.text();
-      let items: { description: string; mcId: number; expected: TargetMcId[] }[] = [];
+      let items: { description: string; mcId: number; expected: TargetMcId[]; title?: string }[] =
+        [];
 
       if (file.name.endsWith('.parquet')) {
         const arrayBuffer = await file.arrayBuffer();
@@ -148,7 +162,7 @@ export function BatchProcessModal({ onClose, initialData }: Props) {
             .map((cName) => catNameToId[cName])
             .filter((id): id is TargetMcId => id !== undefined);
 
-          return { description: row.description || '', mcId: 101, expected };
+          return { description: row.description || '', mcId: 101, expected, title: row.title };
         });
       } else if (file.name.endsWith('.jsonl')) {
         const lines = text.split('\n').filter((l) => l.trim());
@@ -169,14 +183,66 @@ export function BatchProcessModal({ onClose, initialData }: Props) {
           expected: (obj.found_microcategories || []).map((m) => m.mcId),
         }));
       } else if (file.name.endsWith('.csv')) {
-        const lines = text.split(/\r?\n/).filter((l) => l.trim());
-        const startIdx = lines[0].toLowerCase().includes('title') ? 1 : 0;
-        items = lines.slice(startIdx).map((line) => {
-          const comma = line.indexOf(',');
+        const rows = parseCSV(text);
+        if (rows.length < 2) {
+          alert('Файл пуст или не содержит данных');
+          setStatus('idle');
+          return;
+        }
+
+        const headers = rows[0].map((h) => h.trim().toLowerCase());
+        const descIdx =
+          headers.indexOf('description') !== -1
+            ? headers.indexOf('description')
+            : headers.indexOf('descriptions');
+        const titleIdx = headers.indexOf('title');
+        const idIdx = headers.indexOf('testcase');
+        const catsIdx = headers.indexOf('microcats');
+
+        if (descIdx === -1) {
+          alert('В CSV файле не найдена колонка "description" или "descriptions"');
+          return;
+        }
+
+        items = rows.slice(1).map((row) => {
+          let expected: TargetMcId[] = [];
+
+          if (catsIdx !== -1 && row[catsIdx]) {
+            try {
+              const parsed = JSON.parse(row[catsIdx]);
+              if (Array.isArray(parsed)) {
+                expected = parsed.filter((id): id is TargetMcId =>
+                  [102, 103, 104, 105, 106].includes(id)
+                );
+              }
+            } catch (e) {
+              console.warn('Не удалось распарсить microcats:', row[catsIdx], e);
+            }
+          }
+
+          // Если description — это массив строк (как в example-response.csv), склеиваем их
+          let desc = row[descIdx] || '';
+          if (desc.startsWith('[') && desc.endsWith(']')) {
+            try {
+              const parsedDesc = JSON.parse(desc);
+              if (Array.isArray(parsedDesc)) {
+                desc = parsedDesc.join('\n\n');
+              }
+            } catch {
+              // Если это не JSON-массив, оставляем как есть
+            }
+          }
+
           return {
-            description: comma !== -1 ? line.slice(comma + 1).trim() : line.trim(),
+            title:
+              titleIdx !== -1
+                ? row[titleIdx]
+                : idIdx !== -1
+                  ? `Тест ${row[idIdx]}`
+                  : 'Без названия',
+            description: desc,
             mcId: 101,
-            expected: [],
+            expected,
           };
         });
       } else {
@@ -206,14 +272,18 @@ export function BatchProcessModal({ onClose, initialData }: Props) {
   };
 
   const downloadCSV = () => {
-    const headers = 'Index,Description,Found Categories\n';
+    const headers = 'testcase,microcats,descriptions\n';
+    const escapeCSV = (str: string) => `"${str.replace(/"/g, '""')}"`;
+
     const rows = resultsData
-      .map(
-        (r) =>
-          `"${r.index}","${r.description.replace(/"/g, '""').slice(0, 50)}...","${r.drafts.map((d) => d.mcId).join(', ')}"`
-      )
+      .map((r) => {
+        const testcaseId = `case-${String(r.index).padStart(3, '0')}`;
+        const microcatsStr = JSON.stringify(r.drafts.map((d) => d.mcId));
+        const descriptionsStr = JSON.stringify(r.drafts.map((d) => d.text || ''));
+        return `${escapeCSV(testcaseId)},${escapeCSV(microcatsStr)},${escapeCSV(descriptionsStr)}`;
+      })
       .join('\n');
-    const blob = new Blob([headers + rows], { type: 'text/csv;charset=utf-8;' });
+    const blob = new Blob(['\uFEFF' + headers + rows], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;

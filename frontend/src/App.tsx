@@ -8,6 +8,7 @@ import { DraftCard } from './components/DraftCard';
 import { PreviewModal } from './components/PreviewModal';
 import { getAdPhotos } from './data/photos';
 import { BatchProcessModal } from './components/BatchProcessModal';
+import { parseCSV } from './utils/csv';
 
 interface Example {
   title: string;
@@ -242,14 +243,32 @@ export default function App() {
               .map((line) => JSON.parse(line));
           }
         } else if (file.name.endsWith('.csv')) {
-          const lines = content.split(/\r?\n/).filter((l) => l.trim());
-          const startIdx = lines[0].toLowerCase().includes('title') ? 1 : 0;
-          items = lines.slice(startIdx).map((line) => {
-            const comma = line.indexOf(',');
-            return comma !== -1
-              ? { title: line.slice(0, comma).trim(), description: line.slice(comma + 1).trim() }
-              : { title: 'Без названия', description: line.trim() };
-          });
+          const rows = parseCSV(content);
+          if (rows.length < 2) {
+            alert('Файл пуст или не содержит данных');
+            return;
+          }
+
+          const headers = rows[0].map((h) => h.trim().toLowerCase());
+          const descIdx = headers.indexOf('description');
+          const titleIdx = headers.indexOf('title');
+          const idIdx = headers.indexOf('testcase');
+
+          if (descIdx === -1) {
+            alert('В CSV файле не найдена колонка "description"');
+            return;
+          }
+
+          items = rows.slice(1).map((row) => ({
+            title:
+              titleIdx !== -1
+                ? row[titleIdx]
+                : idIdx !== -1
+                  ? `Тест ${row[idIdx]}`
+                  : 'Без названия',
+            description: row[descIdx] || '',
+            mcId: 101,
+          }));
         } else {
           alert(
             'Поддерживаются только текстовые форматы: .json, .jsonl, .csv. ' +
