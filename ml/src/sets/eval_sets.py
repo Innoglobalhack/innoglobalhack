@@ -62,7 +62,9 @@ def score(name: str, proba_of, norm: bool) -> None:
     res[name] = row
     print(
         f"{name:44s} "
-        + " | ".join(f"{s} F1 {row[s]['micro_f1']:.3f} P {row[s]['micro_p']:.3f} R {row[s]['micro_r']:.3f}" for s in SLICES),
+        + " | ".join(
+            f"{s} F1 {row[s]['micro_f1']:.3f} P {row[s]['micro_p']:.3f} R {row[s]['micro_r']:.3f}" for s in SLICES
+        ),
         flush=True,
     )
 

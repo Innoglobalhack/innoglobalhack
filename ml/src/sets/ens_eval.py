@@ -46,7 +46,9 @@ def proba(art: str) -> dict[str, np.ndarray]:
         m.load_state_dict(torch.load(d / "model.pt", map_location="cpu"))
         m.to(dev).eval()
         tok = AutoTokenizer.from_pretrained(name)
-        cache[art] = {s: np.asarray(predict(m, exs, tok, cfg.get("prefix", ""), cfg["max_len"], dev)) for s, exs in sets.items()}
+        cache[art] = {
+            s: np.asarray(predict(m, exs, tok, cfg.get("prefix", ""), cfg["max_len"], dev)) for s, exs in sets.items()
+        }
         del m
         torch.cuda.empty_cache()
     return cache[art]

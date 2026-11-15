@@ -97,7 +97,9 @@ def build_train(norm, golden_sh: list[set]) -> tuple[pd.DataFrame, pd.DataFrame]
     tr["labels_orig"] = tr["labels"].map(lambda x: sorted(int(i) for i in x))
     tr["labels"] = tr["key"].map(lambda k: labels_of(lab[k]))
     tr["status"] = tr["key"].map(lambda k: json.dumps({c: v["status"] for c, v in lab[k].items()}))
-    tr["evidence"] = tr["key"].map(lambda k: json.dumps({c: v["evidence"] for c, v in lab[k].items() if v["evidence"]}, ensure_ascii=False))
+    tr["evidence"] = tr["key"].map(
+        lambda k: json.dumps({c: v["evidence"] for c, v in lab[k].items() if v["evidence"]}, ensure_ascii=False)
+    )
     tr["source"], tr["kind"] = "real", ""
 
     # синтетика: оставляем только то, что разметчик понял так, как было задумано
@@ -204,21 +206,33 @@ def main() -> None:
         add_y(alt).to_parquet(OUT.parent / name / "train.parquet", index=False)
         for f in ("val", "test", "test_public_raw", "test_golden"):
             shutil.copy(OUT / f"{f}.parquet", OUT.parent / name / f"{f}.parquet")
-        print(f"{name}: пустых {(alt.labels.map(len) == 0).mean():.2f}, доля классов {[round(alt[f'y_{c}'].mean(), 3) for c in CATS]}")
+        print(
+            f"{name}: пустых {(alt.labels.map(len) == 0).mean():.2f}, доля классов {[round(alt[f'y_{c}'].mean(), 3) for c in CATS]}"
+        )
 
     real = train[train.source == "real"]
     print(f"\ntrain: {len(train)} строк ({dict(train.source.value_counts())}), кластеров {train.cluster_id.nunique()}")
-    print(f"  пустых меток: было {(real.labels_orig.map(len) == 0).mean():.2f} → стало {(real.labels.map(len) == 0).mean():.2f} (реальные), всего {(train.labels.map(len) == 0).mean():.2f}")
-    print(f"  доля классов: было {[round(real.labels_orig.map(lambda x, c=c: c in x).mean(), 3) for c in CATS]} → стало {[round(train[f'y_{c}'].mean(), 3) for c in CATS]}")
+    print(
+        f"  пустых меток: было {(real.labels_orig.map(len) == 0).mean():.2f} → стало {(real.labels.map(len) == 0).mean():.2f} (реальные), всего {(train.labels.map(len) == 0).mean():.2f}"
+    )
+    print(
+        f"  доля классов: было {[round(real.labels_orig.map(lambda x, c=c: c in x).mean(), 3) for c in CATS]} → стало {[round(train[f'y_{c}'].mean(), 3) for c in CATS]}"
+    )
     print(f"  реальных строк с изменённой меткой: {(real.labels_orig != real.labels).mean():.3f}")
     print(f"  синтетика по видам: {dict(train[train.source != 'real'].kind.str.split('+').explode().value_counts())}")
-    print(f"test: {len(test)} уникальных текстов из {len(raw)} строк, спорных {int(test.disputed.sum())}; половины {dict(test.half.value_counts())}")
+    print(
+        f"test: {len(test)} уникальных текстов из {len(raw)} строк, спорных {int(test.disputed.sum())}; половины {dict(test.half.value_counts())}"
+    )
     print(f"test_golden: {len(golden)} строк, спорных {int(golden.disputed.sum())}")
 
     lab = {r["key"]: labels_of(r["answer"]) for r in read_jsonl("lab_test_v2.jsonl")}
     if lab:
         test["llm"] = test["text"].map(lambda t: set(lab[key_of(t)]))
-        for name, df in [("половина A", test[test.half == "A"]), ("половина B", test[test.half == "B"]), ("B без спорных", test[(test.half == "B") & ~test.disputed])]:
+        for name, df in [
+            ("половина A", test[test.half == "A"]),
+            ("половина B", test[test.half == "B"]),
+            ("B без спорных", test[(test.half == "B") & ~test.disputed]),
+        ]:
             print(f"  разметчик против асессоров, {name}: {micro([set(x) for x in df['labels']], list(df['llm']))}")
 
 

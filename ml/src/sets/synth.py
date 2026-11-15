@@ -92,7 +92,13 @@ FREE = """Напиши правдоподобное объявление Ави�
 
 Ответь строго JSON: {{"title": "...", "description": "..."}}
 """
-WHO = ["частный мастер", "бригада из 3–5 человек", "небольшая ремонтная компания", "семейная бригада", "прораб со своей командой"]
+WHO = [
+    "частный мастер",
+    "бригада из 3–5 человек",
+    "небольшая ремонтная компания",
+    "семейная бригада",
+    "прораб со своей командой",
+]
 SIZE = ["2–3 предложения", "короткий абзац", "5–8 строк", "развёрнутое объявление на 10–15 строк"]
 FORM = ["сплошной текст", "список через тире", "список с эмодзи", "абзацы и в конце строка ключевых слов через запятую"]
 OTHER = "демонтаж, стяжка пола, ламинат, натяжные потолки, гипсокартон, установка дверей (выбери 1–3)"
@@ -132,20 +138,33 @@ def plan(rows: list[dict], n_edit: int, n_free: int, rng: random.Random) -> list
             expect = {str(cat): "service"}
         # остальные категории правка менять не должна
         expect |= {str(c): "service" if c in r["service"] else "not_service" for c in NAMES if c != cat}
-        jobs.append({"key": f"syn-e{i:05d}", "src": r["key"], "kind": kind, "cat": cat, "expect": expect, "prompt": prompt})
+        jobs.append(
+            {"key": f"syn-e{i:05d}", "src": r["key"], "kind": kind, "cat": cat, "expect": expect, "prompt": prompt}
+        )
     for i in range(n_free):
         cats = list(NAMES)
         rng.shuffle(cats)
         offered = cats[: rng.choice([0, 0, 0, 1, 1, 2, 3])]
         trapped = [c for c in cats if c not in offered][: rng.choice([1, 1, 2])]
         kinds = [rng.choice(list(TRAPS)) for _ in trapped]
-        traps = "Кроме того:\n" + "\n".join(f"- про «{NAMES[c]}»: {TRAPS[k]};" for c, k in zip(trapped, kinds, strict=True))
+        traps = "Кроме того:\n" + "\n".join(
+            f"- про «{NAMES[c]}»: {TRAPS[k]};" for c, k in zip(trapped, kinds, strict=True)
+        )
         prompt = FREE.format(
             who=rng.choice(WHO), size=rng.choice(SIZE), form=rng.choice(FORM), traps=traps,
             offered="; ".join(NAMES[c] for c in offered) if offered else f"только общий ремонт под ключ и {OTHER}",
         )  # fmt: skip
         expect = {str(c): "service" if c in offered else "not_service" for c in NAMES}
-        jobs.append({"key": f"syn-f{i:05d}", "src": "", "kind": "+".join(kinds), "cat": trapped[0], "expect": expect, "prompt": prompt})
+        jobs.append(
+            {
+                "key": f"syn-f{i:05d}",
+                "src": "",
+                "kind": "+".join(kinds),
+                "cat": trapped[0],
+                "expect": expect,
+                "prompt": prompt,
+            }
+        )
     return jobs
 
 
