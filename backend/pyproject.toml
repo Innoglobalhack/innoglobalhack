@@ -9,9 +9,10 @@ dependencies = [
     "pydantic>=2.11.4",
     "pydantic-settings>=2.9.1",
     "httpx>=0.28.1",
-    # классификатор-модель (CLASSIFIER=model); версии — как в ml/, где модель обучалась и экспортировалась
+    # классификатор-модель (CLASSIFIER=model)
     "torch==2.15.0",
-    "transformers==5.23.0",
+    # как на GPU-сервере, где обучен rumodernbert-v2: в 5.x ModernBERT при тех же весах даёт другие вероятности
+    "transformers==4.57.1",
     "pandas>=3.1.1",
     "pyarrow>=26.0.1",
 ]
