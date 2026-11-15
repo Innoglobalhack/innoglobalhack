@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Draft, McId, ProcessResponse, TargetMcId } from './api/types';
 import { parseMcId } from './api/types';
 import { processAd, regenerateDraft, fetchDataset } from './api/client';
@@ -8,7 +8,6 @@ import { DraftCard } from './components/DraftCard';
 import { PreviewModal } from './components/PreviewModal';
 import { getAdPhotos } from './data/photos';
 import { BatchProcessModal } from './components/BatchProcessModal';
-import { parseCSV } from './utils/csv';
 
 interface Example {
   title: string;
@@ -21,8 +20,8 @@ const CATEGORY_NAME_TO_ID: Record<string, McId> = {
   'Ремонт под ключ': 101,
   'Штукатурные работы': 102,
   'Плиточные работы': 103,
-  Сантехника: 104,
-  Электрика: 105,
+  'Сантехника': 104,
+  'Электрика': 105,
   'Поклейка обоев и малярные работы': 106,
 };
 
@@ -221,99 +220,6 @@ export default function App() {
 
   const showHighlights = status === 'done' && processedText === description;
 
-  const handleFileUpload = async (e: ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    const reader = new FileReader();
-    reader.onload = async (event) => {
-      try {
-        const content = event.target?.result as string;
-        let items: { title: string; description: string; mcId?: McId }[] = [];
-
-        if (file.name.endsWith('.json') || file.name.endsWith('.jsonl')) {
-          const trimmed = content.trim();
-          if (trimmed.startsWith('[')) {
-            const parsed = JSON.parse(trimmed);
-            items = Array.isArray(parsed) ? parsed : [parsed];
-          } else {
-            items = trimmed
-              .split('\n')
-              .filter((line) => line.trim())
-              .map((line) => JSON.parse(line));
-          }
-        } else if (file.name.endsWith('.csv')) {
-          const rows = parseCSV(content);
-          if (rows.length < 2) {
-            alert('Файл пуст или не содержит данных');
-            return;
-          }
-
-          const headers = rows[0].map((h) => h.trim().toLowerCase());
-          const descIdx = headers.indexOf('description');
-          const titleIdx = headers.indexOf('title');
-          const idIdx = headers.indexOf('testcase');
-
-          if (descIdx === -1) {
-            alert('В CSV файле не найдена колонка "description"');
-            return;
-          }
-
-          items = rows.slice(1).map((row) => ({
-            title:
-              titleIdx !== -1
-                ? row[titleIdx]
-                : idIdx !== -1
-                  ? `Тест ${row[idIdx]}`
-                  : 'Без названия',
-            description: row[descIdx] || '',
-            mcId: 101,
-          }));
-        } else {
-          alert(
-            'Поддерживаются только текстовые форматы: .json, .jsonl, .csv. ' +
-              'Для загрузки .parquet используйте кнопку "Статистика".'
-          );
-          return;
-        }
-
-        if (items.length === 0) {
-          alert('Файл пуст');
-          return;
-        }
-
-        if (items.length === 1) {
-          setTitle(items[0].title || 'Без названия');
-          setDescription(items[0].description);
-          setMcId(items[0].mcId || 101);
-          setEditing(true);
-          setIsParquetSource(false);
-          setActiveParquetTest(null);
-          return;
-        }
-
-        if (
-          confirm(
-            `В файле ${items.length} объявлений. Открыть окно пакетной обработки со статистикой?`
-          )
-        ) {
-          const mappedItems = items.map((i) => ({
-            description: i.description,
-            mcId: i.mcId || 101,
-            expected: [] as TargetMcId[],
-          }));
-          setBatchInitialData(mappedItems);
-          setIsBatchModalOpen(true);
-        }
-      } catch {
-        alert('Ошибка парсинга файла. Проверьте формат.');
-      } finally {
-        e.target.value = '';
-      }
-    };
-    reader.readAsText(file);
-  };
-
   const handlePublish = () => {
     if (approvedDrafts.size === 0) return;
     alert(
@@ -378,42 +284,7 @@ export default function App() {
               Создать
             </button>
 
-            <label
-              className="btn btn-soft"
-              style={{
-                minHeight: '36px',
-                padding: '0 16px',
-                fontSize: '14px',
-                cursor: 'pointer',
-                margin: 0,
-                display: 'flex',
-                alignItems: 'center',
-              }}
-            >
-              <svg
-                width="16"
-                height="16"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                style={{ marginRight: '6px' }}
-              >
-                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-                <polyline points="17 8 12 3 7 8"></polyline>
-                <line x1="12" y1="3" x2="12" y2="15"></line>
-              </svg>
-              Загрузить
-              <input
-                type="file"
-                accept=".json,.jsonl,.csv"
-                style={{ display: 'none' }}
-                onChange={handleFileUpload}
-              />
-            </label>
-
+            {/* ЕДИНСТВЕННАЯ КНОПКА ЗАГРУЗКИ */}
             <button
               type="button"
               className="btn btn-soft"
@@ -431,11 +302,11 @@ export default function App() {
                 strokeLinejoin="round"
                 style={{ marginRight: '6px' }}
               >
-                <line x1="18" y1="20" x2="18" y2="10"></line>
-                <line x1="12" y1="20" x2="12" y2="4"></line>
-                <line x1="6" y1="20" x2="6" y2="14"></line>
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                <polyline points="17 8 12 3 7 8"></polyline>
+                <line x1="12" y1="3" x2="12" y2="15"></line>
               </svg>
-              Статистика
+              Загрузить
             </button>
           </div>
         </div>
@@ -983,6 +854,19 @@ export default function App() {
             setBatchInitialData(null);
           }}
           initialData={batchInitialData}
+          onLoadSingleAd={(newTitle, newDesc, newMcId) => {
+            setTitle(newTitle);
+            setDescription(newDesc);
+            setMcId(newMcId as McId);
+            setEditing(false);
+            setStatus('idle');
+            setResult(null);
+            setDrafts([]);
+            setExpected(null);
+            setIsParquetSource(false);
+            setActiveParquetTest(null);
+            setIsBatchModalOpen(false);
+          }}
         />
       )}
     </>
