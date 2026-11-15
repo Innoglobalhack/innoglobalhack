@@ -24,7 +24,7 @@ class Settings(BaseSettings):
 
     # rules — правила; model — дообученный энкодер из model_dir (экспорт ml/src/export.py)
     classifier: str = "model"
-    model_dir: str = "models/rumodernbert-v2"
+    model_dir: str = "models/rumodernbert-v4"
 
     cors_origins: list[str] = ["http://localhost:5173", "http://localhost:8080"]
 
