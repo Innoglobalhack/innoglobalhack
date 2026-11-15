@@ -78,12 +78,15 @@ export function BatchProcessModal({ onClose, initialData }: Props) {
 
     for (let i = 0; i < items.length; i++) {
       const item = items[i];
+      let itemDrafts: Draft[] = [];
       try {
         const { data } = await processAd({
           description: item.description,
           mcId: item.mcId as McId,
           title: item.title,
         });
+
+        itemDrafts = data.drafts;
 
         currentStats.processed++;
         const predIds = data.drafts.map((d) => d.mcId);
@@ -102,13 +105,18 @@ export function BatchProcessModal({ onClose, initialData }: Props) {
               currentStats.categories[d.mcId]++;
             }
           });
-          results.push({ index: i + 1, description: item.description, drafts: data.drafts });
         } else {
           currentStats.empty++;
         }
       } catch {
         currentStats.errors++;
       }
+
+      results.push({
+        index: i + 1,
+        description: item.description,
+        drafts: itemDrafts,
+      });
 
       if (i % Math.max(1, Math.floor(items.length / 100)) === 0) {
         setProgress(Math.round(((i + 1) / items.length) * 100));
@@ -264,14 +272,18 @@ export function BatchProcessModal({ onClose, initialData }: Props) {
   };
 
   const downloadCSV = () => {
-    const headers = 'Index,Description,Found Categories\n';
+    const headers = 'testcase,microcats,descriptions\n';
+    const escapeCSV = (str: string) => `"${str.replace(/"/g, '""')}"`;
+
     const rows = resultsData
-      .map(
-        (r) =>
-          `"${r.index}","${r.description.replace(/"/g, '""').slice(0, 50)}...","${r.drafts.map((d) => d.mcId).join(', ')}"`
-      )
+      .map((r) => {
+        const testcaseId = `case-${String(r.index).padStart(3, '0')}`;
+        const microcatsStr = JSON.stringify(r.drafts.map((d) => d.mcId));
+        const descriptionsStr = JSON.stringify(r.drafts.map((d) => d.text || ''));
+        return `${escapeCSV(testcaseId)},${escapeCSV(microcatsStr)},${escapeCSV(descriptionsStr)}`;
+      })
       .join('\n');
-    const blob = new Blob([headers + rows], { type: 'text/csv;charset=utf-8;' });
+    const blob = new Blob(['\uFEFF' + headers + rows], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
