@@ -1,10 +1,12 @@
-import { useState, useRef } from 'react';
-import type { McId } from '../api/types';
+import { useState, useRef, useEffect, ChangeEvent } from 'react';
+import type { McId, TargetMcId, Draft } from '../api/types';
 import { processAd } from '../api/client';
+import { parquetReadObjects } from 'hyparquet';
 import { CATEGORIES } from '../data/categories';
 
 interface Props {
   onClose: () => void;
+  initialData?: { description: string; mcId: number; expected: TargetMcId[] }[] | null;
 }
 
 interface Stats {
@@ -15,29 +17,157 @@ interface Stats {
   errors: number;
   categories: Record<number, number>;
   timeMs: number;
+  tp: number;
+  fp: number;
+  fn: number;
+  f1Score: number;
 }
 
-export function BatchProcessModal({ onClose }: Props) {
+interface BatchResult {
+  index: number;
+  description: string;
+  drafts: Draft[];
+}
+
+interface ParquetRow {
+  description?: string;
+  categories?: string[];
+}
+
+interface JsonRow {
+  description?: string;
+  mcId?: number;
+  found_microcategories?: { mcId: TargetMcId }[];
+}
+
+export function BatchProcessModal({ onClose, initialData }: Props) {
   const [status, setStatus] = useState<'idle' | 'loading' | 'done'>('idle');
   const [progress, setProgress] = useState(0);
   const [stats, setStats] = useState<Stats | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const [resultsData, setResultsData] = useState<BatchResult[]>([]);
 
-  const handleFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  const processItems = async (
+    items: { description: string; mcId: number; expected: TargetMcId[] }[]
+  ) => {
+    if (!items || items.length === 0) return;
 
     setStatus('loading');
     setProgress(0);
     const startTime = performance.now();
 
+    const currentStats: Stats = {
+      total: items.length,
+      processed: 0,
+      found: 0,
+      empty: 0,
+      errors: 0,
+      categories: { 102: 0, 103: 0, 104: 0, 105: 0, 106: 0 },
+      timeMs: 0,
+      tp: 0,
+      fp: 0,
+      fn: 0,
+      f1Score: 0,
+    };
+
+    const results: BatchResult[] = [];
+
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i];
+      try {
+        const { data } = await processAd({
+          description: item.description,
+          mcId: item.mcId as McId,
+        });
+
+        currentStats.processed++;
+        const predIds = data.drafts.map((d) => d.mcId);
+        const expectedIds = item.expected;
+
+        if (expectedIds.length > 0) {
+          const truePositives = predIds.filter((id) => expectedIds.includes(id)).length;
+          currentStats.tp += truePositives;
+          currentStats.fp += predIds.length - truePositives;
+          currentStats.fn += expectedIds.filter((id) => !predIds.includes(id)).length;
+        }
+        if (data.drafts.length > 0) {
+          currentStats.found++;
+          data.drafts.forEach((d) => {
+            if (currentStats.categories[d.mcId] !== undefined) {
+              currentStats.categories[d.mcId]++;
+            }
+          });
+          results.push({ index: i + 1, description: item.description, drafts: data.drafts });
+        } else {
+          currentStats.empty++;
+        }
+      } catch {
+        currentStats.errors++;
+      }
+
+      if (i % Math.max(1, Math.floor(items.length / 100)) === 0) {
+        setProgress(Math.round(((i + 1) / items.length) * 100));
+      }
+    }
+
+    currentStats.timeMs = Math.round(performance.now() - startTime);
+    const denom = 2 * currentStats.tp + currentStats.fp + currentStats.fn;
+    currentStats.f1Score = denom === 0 ? 0 : (2 * currentStats.tp) / denom;
+
+    setStats(currentStats);
+    setResultsData(results);
+    setStatus('done');
+  };
+
+  useEffect(() => {
+    if (initialData && initialData.length > 0) {
+      Promise.resolve().then(() => processItems(initialData));
+    }
+  }, [initialData]);
+
+  // 3. ОБРАБОТКА ФАЙЛА (ТЕПЕРЬ ПРОСТО ПАРСИТ И ВЫЗЫВАЕТ PROCESS_ITEMS)
+  const handleFile = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
     try {
       const text = await file.text();
-      let items: { description: string; mcId: number }[] = [];
+      let items: { description: string; mcId: number; expected: TargetMcId[] }[] = [];
 
-      if (file.name.endsWith('.json')) {
+      if (file.name.endsWith('.parquet')) {
+        const arrayBuffer = await file.arrayBuffer();
+        const data = await parquetReadObjects({ file: arrayBuffer });
+        const catNameToId: Record<string, TargetMcId> = {};
+        (Object.keys(CATEGORIES) as unknown as string[]).forEach((id) => {
+          const numId = Number(id) as McId;
+          if (numId !== 101) catNameToId[CATEGORIES[numId].name] = numId as TargetMcId;
+        });
+        items = (data as ParquetRow[]).map((row) => {
+          const cats: string[] = row.categories || [];
+          const expected = cats
+            .map((cName) => catNameToId[cName])
+            .filter((id): id is TargetMcId => id !== undefined);
+
+          return { description: row.description || '', mcId: 101, expected };
+        });
+      } else if (file.name.endsWith('.jsonl')) {
+        const lines = text.split('\n').filter((l) => l.trim());
+        items = lines.map((line) => {
+          const obj = JSON.parse(line);
+          return {
+            description: obj.description || '',
+            mcId: obj.mcId || 101,
+            expected: (obj.found_microcategories || []).map((m: { mcId: TargetMcId }) => m.mcId),
+          };
+        });
+      } else if (file.name.endsWith('.json')) {
         const parsed = JSON.parse(text);
-        items = Array.isArray(parsed) ? parsed : [parsed];
+        const arr = Array.isArray(parsed) ? parsed : [parsed];
+        items = (arr as JsonRow[]).map((obj) => ({
+          description: obj.description || '',
+          mcId: obj.mcId || 101,
+          expected: (obj.found_microcategories || []).map((m) => m.mcId),
+        }));
       } else if (file.name.endsWith('.csv')) {
         const lines = text.split(/\r?\n/).filter((l) => l.trim());
         const startIdx = lines[0].toLowerCase().includes('title') ? 1 : 0;
@@ -46,65 +176,70 @@ export function BatchProcessModal({ onClose }: Props) {
           return {
             description: comma !== -1 ? line.slice(comma + 1).trim() : line.trim(),
             mcId: 101,
+            expected: [],
           };
         });
+      } else {
+        alert('Неизвестный формат файла');
+        setStatus('idle');
+        return;
       }
 
-      const currentStats: Stats = {
-        total: items.length,
-        processed: 0,
-        found: 0,
-        empty: 0,
-        errors: 0,
-        categories: { 102: 0, 103: 0, 104: 0, 105: 0, 106: 0 },
-        timeMs: 0,
-      };
-
-      const results = [];
-
-      for (let i = 0; i < items.length; i++) {
-        const item = items[i];
-        try {
-          const { data } = await processAd({
-            description: item.description,
-            mcId: item.mcId as McId,
-          });
-
-          currentStats.processed++;
-          if (data.drafts.length > 0) {
-            currentStats.found++;
-            data.drafts.forEach((d) => {
-              if (currentStats.categories[d.mcId] !== undefined) {
-                currentStats.categories[d.mcId]++;
-              }
-            });
-            results.push({ index: i + 1, description: item.description, drafts: data.drafts });
-          } else {
-            currentStats.empty++;
-          }
-        } catch {
-          currentStats.errors++;
-        }
-
-        setProgress(Math.round(((i + 1) / items.length) * 100));
-      }
-
-      currentStats.timeMs = Math.round(performance.now() - startTime);
-      setStats(currentStats);
-
-      const blob = new Blob([JSON.stringify({ results }, null, 2)], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = 'batch_results.json';
-      a.click();
-      URL.revokeObjectURL(url);
-
-      setStatus('done');
+      // Запускаем обработку
+      processItems(items);
     } catch {
       alert('Ошибка при чтении файла. Проверьте формат.');
       setStatus('idle');
     }
+  };
+
+  const downloadJSON = () => {
+    const blob = new Blob([JSON.stringify({ results: resultsData }, null, 2)], {
+      type: 'application/json',
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'batch_results.json';
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const downloadCSV = () => {
+    const headers = 'Index,Description,Found Categories\n';
+    const rows = resultsData
+      .map(
+        (r) =>
+          `"${r.index}","${r.description.replace(/"/g, '""').slice(0, 50)}...","${r.drafts.map((d) => d.mcId).join(', ')}"`
+      )
+      .join('\n');
+    const blob = new Blob([headers + rows], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'batch_results.csv';
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const getDonutStyle = () => {
+    if (!stats || stats.found === 0) return '#eee';
+    const c = stats.categories;
+    const total = c[102] + c[103] + c[104] + c[105] + c[106];
+    if (total === 0) return '#eee';
+
+    const p1 = (c[102] / total) * 100;
+    const p2 = p1 + (c[103] / total) * 100;
+    const p3 = p2 + (c[104] / total) * 100;
+    const p4 = p3 + (c[105] / total) * 100;
+
+    return `conic-gradient(
+      ${CATEGORIES[102].color} 0% ${p1}%, 
+      ${CATEGORIES[103].color} ${p1}% ${p2}%, 
+      ${CATEGORIES[104].color} ${p2}% ${p3}%, 
+      ${CATEGORIES[105].color} ${p3}% ${p4}%,
+      ${CATEGORIES[106].color} ${p4}% 100%
+    )`;
   };
 
   return (
@@ -134,13 +269,13 @@ export function BatchProcessModal({ onClose }: Props) {
             </svg>
             <p className="bold">Нажмите, чтобы загрузить файл</p>
             <p className="muted text-center">
-              Поддерживаются форматы .csv и .json
+              Форматы: .json, .jsonl, .csv, .parquet
               <br />
-              Файл должен содержать колонки title и description
+              Для расчета точности (F1) файл должен содержать поле <b>found_microcategories</b>
             </p>
             <input
               type="file"
-              accept=".json,.csv"
+              accept=".json,.jsonl,.csv,.parquet"
               style={{ display: 'none' }}
               ref={fileInputRef}
               onChange={handleFile}
@@ -150,14 +285,13 @@ export function BatchProcessModal({ onClose }: Props) {
 
         {status === 'loading' && (
           <div style={{ padding: '40px 20px', textAlign: 'center' }}>
-            <h3 style={{ marginBottom: '16px' }}>Обработка данных...</h3>
+            <h3 style={{ marginBottom: '16px' }}>Анализ данных...</h3>
             <div className="progress-bar-bg">
               <div className="progress-bar-fill" style={{ width: `${progress}%` }} />
             </div>
             <p className="muted" style={{ marginTop: '12px' }}>
               {progress}% завершено
             </p>
-            <p className="small muted">Пожалуйста, не закрывайте окно</p>
           </div>
         )}
 
@@ -166,7 +300,21 @@ export function BatchProcessModal({ onClose }: Props) {
             <div className="stats-grid">
               <div className="stat-card">
                 <div className="stat-value">{stats.total}</div>
-                <div className="stat-label">Всего объявлений</div>
+                <div className="stat-label">Объявлений</div>
+              </div>
+              <div className="stat-card" style={{ background: '#e6f9ed' }}>
+                <div className="stat-value" style={{ color: '#007a35' }}>
+                  {(stats.f1Score * 100).toFixed(1)}%
+                </div>
+                <div className="stat-label" style={{ color: '#007a35' }}>
+                  Micro-F1
+                </div>
+              </div>
+              <div className="stat-card">
+                <div className="stat-value" style={{ color: '#0068b3' }}>
+                  {Math.round(stats.total / (stats.timeMs / 1000))}
+                </div>
+                <div className="stat-label">Объявл/сек</div>
               </div>
               <div className="stat-card">
                 <div className="stat-value">
@@ -174,21 +322,20 @@ export function BatchProcessModal({ onClose }: Props) {
                     ? `${(stats.timeMs / 1000).toFixed(1)} с`
                     : `${stats.timeMs} мс`}
                 </div>
-                <div className="stat-label">Затрачено времени</div>
-              </div>
-              <div className="stat-card">
-                <div className="stat-value" style={{ color: '#00C853' }}>
-                  {stats.found}
-                </div>
-                <div className="stat-label">С найденными услугами</div>
-              </div>
-              <div className="stat-card">
-                <div className="stat-value">{stats.empty}</div>
-                <div className="stat-label">Без доп. услуг</div>
+                <div className="stat-label">Время</div>
               </div>
             </div>
 
-            <h3 style={{ marginTop: '24px', marginBottom: '12px' }}>Найденные микрокатегории</h3>
+            <div className="donut-container">
+              <div className="donut-chart" style={{ background: getDonutStyle() }}>
+                <div className="donut-hole">
+                  <span className="donut-total">{stats.found}</span>
+                  <span className="donut-label">с услугами</span>
+                </div>
+              </div>
+            </div>
+
+            <h3 style={{ marginTop: '16px', marginBottom: '12px' }}>Найденные микрокатегории</h3>
             <div className="stats-bars">
               {(Object.entries(stats.categories) as [string, number][]).map(([id, count]) => {
                 const mcId = Number(id) as McId;
@@ -197,7 +344,7 @@ export function BatchProcessModal({ onClose }: Props) {
                   <div key={id} className="stat-bar-row">
                     <div className="stat-bar-label">
                       <span className="dot" style={{ background: CATEGORIES[mcId].color }} />
-                      {CATEGORIES[mcId].name}
+                      {CATEGORIES[mcId].short}
                     </div>
                     <div className="stat-bar-track">
                       <div
@@ -211,12 +358,21 @@ export function BatchProcessModal({ onClose }: Props) {
               })}
             </div>
 
-            <p className="muted small" style={{ marginTop: '24px', textAlign: 'center' }}>
-              Итоговый JSON с результатами уже скачан на ваш компьютер.
-            </p>
-            <button className="btn btn-primary" style={{ marginTop: '16px' }} onClick={onClose}>
-              Отлично!
-            </button>
+            <div className="row" style={{ marginTop: '24px', gap: '12px' }}>
+              <button className="btn btn-primary" style={{ flex: 1 }} onClick={onClose}>
+                Отлично!
+              </button>
+              <button className="btn btn-soft" onClick={downloadJSON} title="Скачать полный JSON">
+                JSON
+              </button>
+              <button
+                className="btn btn-soft"
+                onClick={downloadCSV}
+                title="Скачать таблицу для Excel"
+              >
+                CSV
+              </button>
+            </div>
           </div>
         )}
       </div>

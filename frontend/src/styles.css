@@ -5,7 +5,7 @@
   src:
     local('Avito Sans'),
     url('../public/fonts/AvitoSans-Regular.woff2') format('woff2');
-  font-weight: 400;
+  font-weight: 500 600;
   font-display: swap;
 }
 @font-face {
@@ -21,7 +21,7 @@
   src:
     local('Avito Sans Bold'),
     url('../public/fonts/AvitoSans-Bold.woff2') format('woff2');
-  font-weight: 700;
+  font-weight: 700 800;
   font-display: swap;
 }
 @font-face {
@@ -29,7 +29,7 @@
   src:
     local('Avito Sans Black'),
     url('../public/fonts/AvitoSans-Black.woff2') format('woff2');
-  font-weight: 700;
+  font-weight: 800;
   font-display: swap;
 }
 
@@ -122,8 +122,9 @@ textarea {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: space-between;
   gap: 20px;
-  padding-block: 14px;
+  padding-block: 12px;
 }
 .logo {
   height: 32px;
@@ -162,6 +163,10 @@ textarea {
 
 /* Кнопки */
 .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
   min-height: 44px;
   padding: 0 18px;
   border-radius: 12px;
@@ -169,17 +174,18 @@ textarea {
   font-size: 15px;
   font-weight: 500;
   cursor: pointer;
+  text-decoration: none;
 }
 .btn:disabled {
   opacity: 0.5;
   cursor: default;
 }
 .btn-primary {
-  background: var(--blue);
+  background: #000000; /* Черный цвет как в Avito */
   color: #fff;
 }
 .btn-primary:hover:not(:disabled) {
-  background: var(--blue-press);
+  background: #333333;
 }
 .btn-soft {
   background: var(--soft);
@@ -236,12 +242,40 @@ textarea {
   flex: none;
 }
 
+/* База */
+.dataset-controls {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  background: var(--soft);
+  padding: 4px 4px 4px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+}
+
+.dataset-input {
+  width: 48px;
+  border: none;
+  background: transparent;
+  text-align: center;
+  font-weight: 600;
+  font-size: 14px;
+  outline: none;
+}
+
+.dataset-input::-webkit-inner-spin-button,
+.dataset-input::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
 /* Объявление */
 .examples {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
   align-items: center;
+  gap: 12px;
+  margin-bottom: 24px;
 }
 .crumbs {
   display: flex;
@@ -256,7 +290,7 @@ textarea {
 }
 .ad-head h1 {
   font-size: 32px;
-  font-weight: 700;
+  font-weight: 800;
   letter-spacing: -0.01em;
   line-height: 1.15;
 }
@@ -285,6 +319,18 @@ textarea {
   object-fit: cover;
   display: block;
   border-radius: var(--radius);
+}
+.photo-counter {
+  position: absolute;
+  bottom: 12px;
+  right: 12px;
+  background: rgba(0, 0, 0, 0.6);
+  color: #fff;
+  padding: 4px 10px;
+  border-radius: 12px;
+  font-size: 12px;
+  font-weight: 500;
+  backdrop-filter: blur(4px);
 }
 .thumbs {
   display: flex;
@@ -358,7 +404,7 @@ textarea {
 /* Форма */
 .card {
   border-radius: var(--radius);
-  background: #fff;
+  background: var(--bg);
   box-shadow: 0 0 0 1px var(--line);
 }
 .form {
@@ -368,27 +414,29 @@ textarea {
   gap: 8px;
 }
 .label {
-  font-size: 14px;
-  color: var(--muted);
-  margin-top: 6px;
+  font-size: 16px;
+  font-weight: 500;
+  color: #000;
+  margin-top: 20px;
+  margin-bottom: 8px;
+  display: block;
 }
-.input {
+.input,
+textarea.input,
+select.input {
   width: 100%;
-  min-height: 44px;
-  padding: 10px 14px;
+  min-height: 48px;
+  padding: 12px 16px;
   border-radius: 12px;
-  border: 1px solid #d6d6d6;
-  background: #fff;
+  border: none;
+  background: #f2f1f0;
   font-size: 16px;
   line-height: 1.5;
-}
-textarea.input {
-  resize: vertical;
+  transition: background 0.2s;
 }
 .input:focus {
   outline: none;
-  border-color: var(--blue);
-  box-shadow: 0 0 0 3px #dcf2ff;
+  background: #e6e5e3;
 }
 
 /* Черновики */
@@ -401,7 +449,7 @@ textarea.input {
 }
 .h-xl {
   font-size: 26px;
-  font-weight: 700;
+  font-weight: 800;
 }
 .stats {
   display: flex;
@@ -409,6 +457,9 @@ textarea.input {
   gap: 16px;
   font-size: 14px;
   color: var(--text-2);
+  padding: 0;
+  background: transparent;
+  border-radius: 0;
 }
 .ok {
   color: #007a35;
@@ -427,6 +478,18 @@ textarea.input {
   gap: 6px;
   line-height: 1.5;
 }
+.injection-text {
+  display: block;
+  background: #ffebee;
+  color: #c62828;
+  padding: 12px;
+  border-radius: 8px;
+  border-left: 4px solid #c62828;
+  font-family: monospace;
+  font-size: 13px;
+  margin-top: 12px;
+  white-space: pre-wrap;
+}
 .draft {
   overflow: hidden;
 }
@@ -436,6 +499,7 @@ textarea.input {
   justify-content: space-between;
   gap: 12px;
   padding: 14px 20px;
+  cursor: pointer;
 }
 .draft-cat {
   display: flex;
@@ -476,24 +540,37 @@ textarea.input {
   }
 }
 .json {
-  padding: 16px 20px;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
+  padding: 0;
+  overflow: hidden;
 }
 .json summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 16px 20px;
   cursor: pointer;
   font-weight: 700;
-  min-height: 28px;
+  font-size: 16px;
+  list-style: none;
+  transition: background 0.2s;
+}
+.json summary:hover {
+  background: var(--soft);
+}
+.json summary::-webkit-details-marker {
+  display: none;
 }
 .json pre {
-  margin: 12px 0;
+  margin: 0 20px 16px;
   padding: 14px;
   border-radius: 12px;
   background: var(--soft);
   overflow-x: auto;
   font-size: 13px;
   line-height: 1.55;
+}
+.json .row {
+  padding: 0 20px 20px;
 }
 
 @media (max-width: 720px) {
@@ -695,7 +772,7 @@ textarea.input {
 }
 .m-title {
   font-size: 26px;
-  font-weight: 700;
+  font-weight: 800;
   margin: 0 0 16px 0;
   line-height: 1.25;
   color: var(--m-text);
@@ -723,7 +800,7 @@ textarea.input {
 
 .m-section-title {
   font-size: 22px;
-  font-weight: 700;
+  font-weight: 800;
   margin: 32px 0 16px 0;
   color: var(--m-text);
 }
@@ -767,7 +844,7 @@ textarea.input {
 }
 .m-profile-name {
   font-size: 22px;
-  font-weight: 700;
+  font-weight: 800;
   margin: 0 0 6px 0;
   display: flex;
   align-items: center;
@@ -856,7 +933,7 @@ textarea.input {
 .desktop-frame {
   width: 1000px;
   height: 75vh;
-  background: #fff;
+  background: var(--bg);
   border-radius: 12px;
   overflow: hidden;
   display: flex;
@@ -893,7 +970,7 @@ textarea.input {
   background: #27c93f;
 }
 .d-url {
-  background: #fff;
+  background: var(--bg);
   flex: 1;
   padding: 6px 16px;
   border-radius: 6px;
@@ -961,7 +1038,7 @@ textarea.input {
 .d-title {
   padding: 0 32px;
   font-size: 32px;
-  font-weight: 700;
+  font-weight: 800;
   margin: 8px 0 16px;
   line-height: 1.2;
   color: #000;
@@ -1106,7 +1183,7 @@ textarea.input {
 }
 .d-price-title {
   font-size: 28px;
-  font-weight: 700;
+  font-weight: 800;
   margin: 0 0 24px;
   color: #000;
 }
@@ -1136,7 +1213,7 @@ textarea.input {
 .d-btn-green span,
 .d-btn-blue span {
   font-size: 13px;
-  font-weight: 400;
+  font-weight: 500;
   opacity: 0.9;
   margin-top: 4px;
 }
@@ -1327,6 +1404,12 @@ textarea.input {
   opacity: 0.5;
   cursor: default;
 }
+.divider-vertical {
+  width: 1px;
+  height: 16px;
+  background-color: #d6d6d6;
+  margin: 0 4px;
+}
 .spin {
   animation: spin 1s linear infinite;
 }
@@ -1341,11 +1424,161 @@ textarea.input {
 
 .toolbar {
   display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 20px;
-  padding: 12px;
-  background: #f9f9f9;
-  border-radius: 12px;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.toolbar .btn {
+  flex: 1;
+  min-height: 44px;
+  padding: 0 16px;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.confidence-badge {
+  background: var(--bg);
+  color: var(--text-2);
+  padding: 2px 8px;
+  border-radius: 8px;
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.parquet-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--bg);
   border: 1px solid var(--line);
+  padding: 4px 12px;
+  border-radius: 8px;
+}
+.mini-input {
+  width: 40px;
+  border: none;
+  background: transparent;
+  text-align: center;
+  font-weight: 600;
+  outline: none;
+}
+.mini-input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+}
+
+/* --- Круговая диаграмма --- */
+.donut-container {
+  display: flex;
+  justify-content: center;
+  margin: 24px 0 8px;
+}
+.donut-chart {
+  width: 140px;
+  height: 140px;
+  border-radius: 50%;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+}
+.donut-hole {
+  width: 100px;
+  height: 100px;
+  background: #fff;
+  border-radius: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+.donut-total {
+  font-size: 26px;
+  font-weight: 800;
+  color: #000;
+  line-height: 1;
+}
+.donut-label {
+  font-size: 11px;
+  color: #707070;
+  margin-top: 4px;
+}
+
+/* --- Единый стиль для предупреждений (Warning) --- */
+.warning-box {
+  overflow: hidden;
+  background: #fff9f2; /* Очень светлый оранжевый фон */
+  border: 1px solid #ffe0b2; /* Оранжевая рамка */
+  border-radius: var(--radius);
+}
+
+.warning-header,
+.warning-box summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 16px 20px;
+  background: #fff0e0;
+  cursor: pointer;
+  list-style: none;
+}
+
+.warning-box summary::-webkit-details-marker {
+  display: none;
+}
+
+.warning-title-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+  color: #b26a00;
+}
+
+.warning-content {
+  padding: 16px 20px;
+  font-size: 14px;
+  color: #8a4b00;
+  line-height: 1.5;
+  border-top: 1px solid #ffe0b2;
+}
+.warning-actions {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.close-warning-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  font-size: 14px;
+  color: #b26a00;
+  background: rgba(178, 106, 0, 0.1);
+  cursor: pointer;
+  transition:
+    background 0.2s,
+    color 0.2s;
+  flex-shrink: 0;
+}
+
+.close-warning-btn:hover {
+  background: rgba(178, 106, 0, 0.2);
+  color: #8a4b00;
+}
+
+/* --- Черновики --- */
+.draft-approved {
+  box-shadow: 0 0 0 2px #00c853 !important;
+  background: #f4fff8;
+}
+.chevron-icon {
+  color: var(--text-2);
+  transition: transform 0.2s ease;
+  flex-shrink: 0;
+}
+
+details[open] .chevron-icon {
+  transform: rotate(180deg);
 }
