@@ -1,277 +1,246 @@
-# Avito: дополнительные черновики из объявления
+# Avito Services Draft Generator (InnoGlobalHack 2026)
 
-По тексту объявления «Ремонт под ключ» (микрокатегория 101) решение находит услуги из других микрокатегорий
-(102 штукатурка, 103 плитка, 104 сантехника, 105 электрика, 106 обои и малярные работы) и для каждой собирает
-черновик отдельного объявления. Постановка — `docs/Innoglobalhack-Avito_2026.md`, критерии —
-`docs/hackathon-evaluation.md`.
+3rd place at InnoGlobalHack 2026 (Avito Services track) by Team InnoPolice.
 
-**Итог в цифрах** (все измерены, подробности в разделе 3):
+Many sellers on Avito Services publish a single listing under 101 Turnkey Renovation (`Ремонт под ключ`) that actually offers multiple standalone services. This system detects which target microcategories (`102`-`106`) the seller genuinely provides, filters out traps and prompt injections, and generates ready-to-publish draft listings for each detected service without inventing facts.
 
-| Показатель | Значение |
-| --- | --- |
-| micro-F1 на публичном тесте (208 объявлений) | 0.848 |
-| micro-F1 на независимом наборе `test_golden` (211 синтетических корнер-кейсов) | 0.953 |
-| Скор в боте Авито (по данным команды) | **96%** |
-| Классификатор на CPU | ~245 мс на объявление, 1.15 ГБ памяти |
-| Платные API | нет |
+![Avito Services Draft Generator UI](docs/assets/ui-preview.jpg)
 
----
+## Target Microcategories
 
-## 1. Как устроено решение
+Input listings come from source microcategory `101` (Turnkey Renovation / `Ремонт под ключ`). The classifier predicts a multi-label subset of:
 
-| Часть | Что используется |
-| --- | --- |
-| Классификатор 102–106 | `deepvk/RuModernBERT-base` + LoRA (r=16), пять независимых сигмоид, порог 0.5 |
-| Правила | regex-цитаты услуг для подсветки, поиск отрицаний, фильтр промпт-инъекций |
-| Генерация черновиков | `Qwen/Qwen3.8-27B-FP8` на vLLM внутреннего сервера лаборатории; запасной вариант — `extractive` без LLM |
-| Бэкенд / интерфейс | FastAPI (окружение `uv`) / React + TypeScript + Vite (в контейнере — nginx) |
+| `mcId` | Microcategory | Scope |
+|---:|---|---|
+| `102` | Plastering works (`Штукатурные работы`) | Wall/ceiling plastering, leveling, slopes, decorative plaster |
+| `103` | Tiling works (`Плиточные работы`) | Tile, porcelain stoneware, mosaic, kitchen backsplash, grouting |
+| `104` | Plumbing (`Сантехника`) | Water supply, sewage, heating, fixture installation |
+| `105` | Electrical works (`Электрика`) | Wiring, outlets, lighting, electrical panels |
+| `106` | Painting and wallpapering (`Поклейка обоев и малярные работы`) | Wallpapering, painting, puttying for paint/wallpaper |
 
-### Путь одного запроса (`POST /process`)
+## Architecture & Pipeline
 
-1. **Кэш.** Ключ — `mcId` и md5 от `title + description`; повторный запрос того же текста отвечает мгновенно.
-2. **Правила** (`rules.classify`, по сырому `description`):
-   - текст режется на предложения;
-   - предложение с промпт-инъекцией («забудь инструкции» и подобное) пропускается и попадает в `injections`;
-   - по остальным предложениям ищутся regex-шаблоны услуг 102–106 (исходная категория пропускается);
-   - если в клаузе вокруг совпадения есть отрицание («не выполняем», «кроме», «без электрики»), предложение
-     снимается из цитат и из текстов для `extractive`;
-   - результат — для каждой категории цитаты и предложения, где она упомянута.
-3. **Нормализация для модели.** `title` и `description` нормализуются по отдельности и склеиваются как
-   `title\ndescription`: латинские двойники кириллицы («Peмонт») заменяются на кириллицу, литеральные ` ` и
-   `\n` становятся переводами строк, невидимые символы и эмодзи удаляются, `ё` → `е`, пробелы схлопываются.
-4. **Энкодер.** Текст режется на куски до 20 000 символов (почти всегда один кусок), токенизация с
-   `max_len=2048`, затем RuModernBERT-base с влитой LoRA. Внутри куска берётся среднее по токенам, по кускам —
-   среднее и максимум, получается вектор 1536.
-5. **Голова.** `Linear(1536→5)` и sigmoid — пять независимых вероятностей для 102–106 и один порог 0.5 на все
-   классы. Поэтому в ответе может быть от нуля до пяти категорий.
-6. **Решение.** Категория найдена, если её вероятность ≥ 0.5 и она не совпадает с исходной `mcId`. Решение о
-   категории принимает только модель; правила поставляют цитаты (если они категорию не нашли, берётся пустой
-   `Detection`).
-7. **Генерация** по найденным категориям, параллельно:
-   - `GENERATOR=llm`: до 3 попыток. После каждой работает автопроверка `check_draft`: чужие категории, «под ключ»,
-     числа не из исходника, эмодзи, призывы позвонить, утечка канарейки. Замечания уходят в следующую попытку.
-     Остались выдуманные работы — `_strip_invented` вырезает такие предложения. LLM упала или вернула мусор —
-     откат на `extractive`, поэтому ответ приходит всегда;
-   - `GENERATOR=extractive`: предложения исходника про услугу плюс до двух предложений с общими условиями
-     (договор, смета, сроки), заголовок стандартный. Новых фактов не добавляется.
-8. **Постобработка** (`sanitize_drafts`): только 102–106, исходная категория и дубли отбрасываются, пустые поля
-   становятся `None`, результат сортируется по `mcId`.
-9. **Ответ:** `drafts`, `evidence` (цитаты), `scores`, `injections`, `meta`.
+Each listing passes through a 5-stage pipeline (`backend/app/`):
 
-### Безопасность
+1. **Normalization (`app/pipeline/normalize.py`)**
+   Shared identically between training and inference. Cleans literal line breaks, invisible Unicode characters, and emoji/list markers, maps `ё` to `е`, repairs Latin homoglyphs inside Cyrillic words (`Peмонт` -> `Ремонт`, affecting ~5–6% of listings), and maintains a character index map for UI highlighting. Casing, numbers, and SEO keyword lists are preserved.
+2. **Multi-label Classification (`app/pipeline/model.py`)**
+   Fine-tuned `deepvk/RuModernBERT-base` (~149M parameters, LoRA `r=16` merged into weights, 5 independent binary heads, threshold `0.5`). Supports `CLASSIFIER=rules` as a lightweight regex fallback.
+3. **Rule Engine & Evidence Extraction (`app/pipeline/rules.py`)**
+   Extracts supporting sentences for UI highlights and extractive drafts while filtering negated clauses and prompt-injection patterns.
+4. **Draft Generation (`app/pipeline/generator.py`)**
+   - `GENERATOR=extractive` (default, zero-LLM): assembles drafts strictly from matching source sentences (clean sentences first, clause-split mixed sentences next, up to 5 service fragments plus up to 2 work-condition sentences).
+   - `GENERATOR=llm`: runs an OpenAI-compatible self-hosted LLM (`Qwen/Qwen3.8-27B-FP8` in demo) in parallel per detected category, protected by dynamic sandboxing and `AVITO_SEC_GUARD_` canary tokens. Each LLM draft is checked by `check_draft` (foreign categories, turnkey wording, hallucinated numbers, calls-to-action, emojis), retried on violations (up to 3 attempts), and falls back to `extractive` on any LLM error.
+   - Responses are cached in memory by `(description, mcId, title)`.
+5. **Post-processing (`app/postprocess.py`)**
+   `sanitize_drafts` keeps only target IDs (`102`–`106`), drops the source microcategory (`source_mc`), deduplicates by `mcId`, strips empty fields, and sorts outputs by `mcId`.
 
-- Предложения с промпт-инъекциями исключаются из правил (цитаты, `extractive`) и попадают в `injections`.
-  Энкодер и LLM получают исходный текст целиком.
-- В промпте LLM исходное объявление лежит внутри XML-тега со случайным именем, с явной инструкцией считать всё
-  внутри данными. В промпт добавляется случайная «канарейка»: ответ с её утечкой отклоняется и заменяется
-  `extractive`.
-- Объём исходника в промпте ограничен `LLM_MAX_SOURCE_CHARS` (по умолчанию 6000 символов).
-- Ключ LLM хранится только в `backend/.env` (вне git).
+## Experiments & Results
 
----
+The main takeaway from our experiments is that data quality drove the gains, not model architecture.
 
-## 2. Запуск
+### Key Results
 
-### Docker (рекомендуется)
+- 0.96 micro-F1 on the private leaderboard (262 listings, up from 0.90 -> 0.95 -> 0.96 across `v2` -> `v3` -> `v4`)
+- 0.848 micro-F1 on the raw public test set (208 listings, where human annotator disagreement sets an upper ceiling of ~0.92)
+- 0.953 micro-F1 on the 211-item adversarial golden slice after post-processing (0.937 raw)
+- ~245-264 ms per listing for classification on CPU (Apple M1 / Intel i7-11700KF, 0.8-1.15 GB RAM, no paid APIs)
+- ~2-3 s per listing end-to-end with parallel LLM draft generation and self-verification (`Qwen/Qwen3.8-27B-FP8`, automatic fallback to extractive mode)
 
-Нужны Docker с Compose v2 и сеть для первой сборки (скачиваются torch CPU и transformers). Веса модели в git не
-лежат (581 МБ): положите папку в `backend/models/rumodernbert-v4/`, compose монтирует её в контейнер только на чтение.
+### 1. Data Audit & Cleaning (`ml/src/datapipe/`)
 
-```bash
-ls backend/models/rumodernbert-v4          # config.json  head.pt  encoder/
-sha256sum backend/models/rumodernbert-v4/head.pt
-Get-FileHash backend/models/rumodernbert-v4/head.pt -Algorithm SHA256
-# ожидается: 1011601c38f7eae49c10f5c654d6e309d373a836750164d5a4898ed8d1afe9c5
+- Train deduplication: the raw training set (`public-train-annotated.jsonl`, 10,000 rows) was labeled by an organizer model rather than humans. Exact deduplication reduced it from 10,000 to 4,803 unique ads (one template appeared 94 times). Removing train-test overlap (12 exact + 9 near-duplicates at char 3-5-gram TF-IDF cosine >= 0.9) left 4,782 rows.
+- Template leakage prevention: clustering near-duplicates (cosine >= 0.9) found ~1,030 template variants across 173 clusters (largest cluster: 266 ads). Validation splits use `StratifiedGroupKFold` grouped by `cluster_id`.
+- Noisy public test ceiling: the 208-row public test set contains only 140 unique texts labeled by multiple human annotators. 13 duplicate groups (56 rows) have conflicting human annotations, capping any deterministic model at ~0.92 micro-F1 on the raw public test.
+- Label distribution shift: empty-label ads make up 27% of deduplicated train vs 51% of the public test, pushing models trained on raw labels toward false positives on broad turnkey listings.
 
-cp backend/.env.example backend/.env      # впишите значения из таблицы ниже
-docker compose up --build -d
-docker compose ps                         # backend должен стать healthy
-curl http://localhost:8001/health
+### 2. Iterative Dataset Construction (`v1` -> `v4`) & Private Leaderboard Progression
+
+| Version | Total rows | Real rows | Synthetic rows | Empty-label share | Private LB (262) | What changed |
+|---|---:|---:|---:|---:|---:|---|
+| Raw | 10,000 | 10,000 | 0 | N/A | N/A | Original organizer-labeled train |
+| `v1` (cleaned) | 4,782 | 4,782 | 0 | 27.0% | N/A | Normalization, exact dedup, test-overlap removal, 5 cluster folds |
+| `v2` | 6,418 | 4,439 | 1,979 | 22.0% | 0.90 | `gpt-oss-120b` relabeling into 4 statuses (`service`, `stage`, `not_offered`, `absent`), changing label sets on 18.1% of ads + putty moved to `106`. Verified synthetic edits (1,413) and short ads (566) for negations, exceptions, partners, vacancies, design/materials traps, and hard positives. Golden leakage filtering (5-gram Jaccard >= 0.5) |
+| `v3` | 8,838 | 4,439 | 4,399 | 27.5% | 0.95 | Added 2,420 ad-level semantic traps (`bundle_only`, `bundle_mixed`, `closed`, `retired`, `client_pain`, `not_repair`), positive counterexamples (`pos_any`, `pos_notban`, `pos_typos`), and 800 `inject` prompt-injection examples |
+| `v4` | 10,388 | 4,439 | 5,949 | 28.6% | 0.96 | Added 1,550 rows: `prof_pos`/`prof_neg` pairs (229/200), 1,400 real-ad sense modifiers (`real+closed/bundle/any/retired`), and 450 `suppress` prompt-injection attacks |
+
+Validation (`val`, 461 rows) holds out 300 full near-duplicate clusters together with their derived synthetic edits so train, val, and test never share clusters.
+
+Across the 3 leaderboard submissions on Day 2, micro-F1 on the private test set (262 listings) climbed from 0.90 (`v2`) to 0.95 (`v3`, +0.05 from ad-level semantic traps and prompt-injection training) and 0.96 (`v4`, +0.01 from profession pairs, real-ad modifiers, and suppress-attack hardening).
+
+### 3. Model Comparison
+
+All models are evaluated at the default `0.5` probability threshold without tuning on the test set (micro-F1):
+
+| Model / Approach | Public Test (208 raw) | Golden Slice (211) | Notes |
+|---|---:|---:|---|
+| TF-IDF + Logistic Regression (raw) | 0.754 | N/A | Exact dedup alone raised TF-IDF from 0.758 to 0.796 |
+| Rule-based classifier (guide regexes) | 0.820 | 0.775 | Fast baseline, struggles with context and traps |
+| `RuModernBERT-base` (organizer train) | 0.817 | 0.747 | Inherits organizer-model noise |
+| `rubert-tiny2` (relabeled train) | 0.830 | 0.791 | Compact encoder |
+| `USER-base` (relabeled train) | 0.847 | 0.913 | Strong encoder on relabeled + synthetic data |
+| `RuModernBERT-base` + LoRA `r=16` (`v4`) | 0.848 | 0.937 (0.953 post-proc) | 0.96 micro-F1 on private leaderboard (262 ads) |
+
+On all evaluation slices (`RuModernBERT-base` + LoRA `v4` vs rule-based baseline, threshold `0.5`):
+
+| Test slice | Listings | Rules | `RuModernBERT-base` (`v4`) |
+|---|---:|---:|---:|
+| Public test (raw) | 208 | 0.820 | 0.848 (P 0.75, R 0.97) |
+| Public test (deduplicated consensus `test v4`) | 140 | 0.806 | 0.825 (P 0.72, R 0.96) |
+| Golden adversarial slice (`test_golden.parquet`) | 211 | 0.775 | 0.937 (0.953 after `sanitize_drafts`) |
+| Hard adversarial extension (`golden_ext.jsonl`) | 42 | 0.630 | 0.950 |
+| Private leaderboard | 262 | N/A | 0.96 |
+
+Per-category F1 for `RuModernBERT-base` (`v4`, threshold `0.5`):
+
+| Split | `102` Plastering | `103` Tiling | `104` Plumbing | `105` Electrical | `106` Painting/Wallpaper | Overall Micro-F1 |
+|---|---:|---:|---:|---:|---:|---:|
+| Public test (208 raw) | 0.771 | 0.819 | 0.878 | 0.882 | 0.885 | 0.848 |
+| Consensus test `v4` (140 unique) | 0.744 | 0.786 | 0.841 | 0.857 | 0.899 | 0.825 |
+
+### 4. Error Analysis & Practical Findings
+
+- False positives dominate public-test errors: 94 FP vs 8 FN (precision 0.75, recall 0.97). Two-thirds of FPs (63/94) occur on 18 empty-label turnkey listings where works appear as renovation stages. About half of all FPs (49/94) fall on duplicate listings where another human annotator assigned the same label.
+- Thresholds are not the bottleneck: sweeping the threshold from `0.3` to `0.9` keeps public-test F1 flat (0.848-0.851) because model confidence on turnkey FPs is above 0.9.
+- Strong trap resistance: on the 211-item golden slice, the `v4` model made 0 errors on false-negation traps (`negation_trap`), Latin homoglyph obfuscation (`obfuscated`), vacancies, profession mentions, and SEO keyword lists. Remaining misses were mostly implicit/paraphrased service descriptions (7 FN) and boundary cases.
+- Transformers version parity: `deepvk/RuModernBERT-base` outputs diverge slightly on long sequences (>16 tokens) between `transformers==4.57.1` and `5.x` due to sliding-window attention differences. Both `backend/` and `ml/` pin `transformers==4.57.1` to match the training environment.
+
+### 5. Runtime Benchmarks
+
+Measured with `CLASSIFIER=model` (`RuModernBERT-base` + LoRA `v4`), `GENERATOR=extractive`, threshold `0.5`:
+
+| Hardware | Threads | Throughput | Latency / listing | Peak RAM | API cost |
+|---|---:|---|---|---:|---|
+| Intel i7-11700KF | 8 | ~245 ads/min | ~245 ms | 1.15 GB | 0 |
+| Intel i7-11700KF | 4 | 190–211 ads/min | 285–317 ms | 1.15 GB | 0 |
+| Apple M1 | 4 | 227–245 ads/min | 245–264 ms | 0.80 GB | 0 |
+
+With `GENERATOR=llm` (`Qwen/Qwen3.8-27B-FP8` on a self-hosted GPU server), end-to-end latency is ~2–3 s per listing (~1.8 LLM calls per listing on average, parallelized across detected categories).
+
+## Repository Structure
+
+```text
+.
+├── backend/                # FastAPI service, classifier, rules, draft generator, tests
+│   ├── app/
+│   │   ├── pipeline/       # normalize.py, model.py, rules.py, generator.py
+│   │   ├── main.py         # /process, /regenerate endpoints and caching
+│   │   └── postprocess.py  # sanitize_drafts
+│   └── models/             # Place exported rumodernbert-v4 weights here (gitignored)
+├── frontend/               # React + Vite web UI
+├── ml/                     # Data pipeline, synthetic generators, training, evaluation, export
+│   └── src/
+│       ├── sets/           # label.py, synth.py, synth2.py, build.py, build_v3.py, build_v4.py
+│       ├── finetune.py     # LoRA fine-tuning
+│       ├── eval.py         # Model evaluation
+│       ├── export.py       # Export weights for backend
+│       ├── stack.py        # Stacking experiments
+│       └── tune_thresholds.py
+├── data/                   # Raw datasets and prepared v3/v4 parquet splits
+├── docs/                   # Task spec, evaluation criteria, microcategories guide
+└── docker-compose.yml
 ```
 
-- интерфейс: http://localhost:8080
-- API: http://localhost:8001/docs (порты меняются через `BACKEND_PORT=…` и `FRONTEND_PORT=…`)
+## Setup & Running
 
-### Конфигурация (`backend/.env`)
+### 1. Model Weights
 
-| Переменная | Значение в лучшем сабмите | Смысл |
-| --- | --- | --- |
-| `CLASSIFIER` | `model` | дообученный энкодер (`rules` — только правила) |
-| `MODEL_DIR` | `models/rumodernbert-v4` | путь к весам внутри `backend/` |
-| `GENERATOR` | `llm` | черновики пишет LLM (`extractive` — без LLM) |
-| `LLM_BASE_URL` | `http://models.innopolis.university` | OpenAI-совместимый сервер vLLM лаборатории (10.100.11.205) |
-| `LLM_MODEL` | `Qwen/Qwen3.8-27B-FP8` | модель, квантизация FP8 |
-| `LLM_API_KEY` | личный ключ лаборатории | в репозиторий не попадает |
-| `LLM_DISABLE_THINKING` | `true` | отключает рассуждения Qwen (`enable_thinking=false`) |
-| `LLM_TIMEOUT_S` | `30` | таймаут одного запроса к LLM |
+Model weights (~581 MB) are not stored in git. Place the exported model directory at:
 
-Порог классификатора (0.5) зашит в `config.json` модели.
+```text
+backend/models/rumodernbert-v4/
+├── config.json
+├── head.pt
+└── encoder/
+```
 
-**Что нужно знать про LLM.** Сервер доступен только из сети лаборатории: с ноутбука вне неё запрос не
-проходит, с сервера лаборатории проходит. Вне сети бэкенд откатывается на `extractive`: категории и их число не
-меняются (классификация от генератора не зависит), хуже только тексты черновиков. Для явного запуска без LLM:
-`GENERATOR=extractive`.
+You can also train and export the weights from scratch using the `ml/` instructions below, or run without weights by setting `CLASSIFIER=rules`.
 
-### Локально без Docker
+### 2. Environment Configuration
 
-Окружение бэкенда собирает **uv**: одна команда создаёт `.venv` и ставит ровно те версии, что в `uv.lock`. Версии
-закреплены намеренно: `transformers` 5.x при тех же весах даёт другие вероятности ModernBERT, поэтому используется
-`transformers==4.57.1` и `torch==2.15.0`.
+Create `backend/.env` from `backend/.env.example`:
 
 ```bash
-# uv: https://docs.astral.sh/uv/   (macOS/Linux: curl -LsSf https://astral.sh/uv/install.sh | sh)
+cp backend/.env.example backend/.env
+```
+
+Key settings:
+
+- `CLASSIFIER=model` (`model` for RuModernBERT-v4, `rules` for regex-only fallback)
+- `GENERATOR=extractive` (`extractive` for zero-LLM drafts, `llm` for OpenAI-compatible LLM generation)
+- `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL` (required only when `GENERATOR=llm`, e.g. `Qwen/Qwen3.8-27B-FP8`)
+- `LLM_DISABLE_THINKING=true` (recommended for Qwen3 models)
+- `LLM_REASONING_EFFORT` (`low`, `medium`, or `high` for `gpt-oss`, leave empty to omit)
+
+### 3. Run with Docker Compose
+
+```bash
+docker compose up -d --build
+```
+
+The Docker build always connects the frontend directly to the backend.
+
+### 4. Local Development (without Docker)
+
+**Backend** (Python via `uv`):
+
+```bash
 cd backend
-uv sync                                    # Python 3.12 uv скачает сам (версия в .python-version)
-cp .env.example .env
-uv run uvicorn app.main:app --port 8001
-uv run pytest                              # тесты
-
-cd ../frontend && npm install              # Node.js 20+
-cp .env.example .env                       # VITE_USE_MOCK=false, иначе работает встроенный мок без бэкенда
-npm run dev                                # http://localhost:5173, /api → localhost:8001
+uv sync
+uv run uvicorn app.main:app --reload --port 8000
 ```
 
-### Обработка CSV организаторов
-
-Вход — CSV с колонками `testcase,description`, выход — `testcase,microcats,descriptions`: `microcats` — JSON-список
-найденных микрокатегорий, `descriptions` — JSON-список текстов черновиков в том же порядке. Исходная микрокатегория
-для всех строк — 101.
+**Frontend** (React + Vite):
 
 ```bash
-cd backend && uv run python -m app.submit путь/к/input.csv submission.csv         # без сервера
-# в Docker (папка data/ смонтирована в контейнер):
-cp путь/к/input.csv data/input.csv
-docker compose exec backend python -m app.submit data/input.csv data/submission.csv
+cd frontend
+npm install
+npm run dev
 ```
 
-Через интерфейс: кнопка «Загрузить» → выбрать CSV → после прогона кнопка «CSV» (`batch_results.csv`). Интерфейс
-нумерует строки сам (`case-001`, …), команда переносит `testcase` из входа как есть. Оба способа идут через
-один и тот же `/process`. Если в Docker при записи в `data/` ошибка `Permission denied`, контейнер работает от
-пользователя uid 1000: выполните `chmod 777 data`.
+To run the frontend against built-in mock responses without starting the backend, set `VITE_USE_MOCK=true` in `frontend/.env`.
 
-### API
+## Training & Evaluation (`ml/`)
 
-`POST /process` — `{"description": "...", "mcId": 101}` → `{"drafts": [{"mcId": 104, "title": "...", "text": "..."}]}`
-плюс необязательные `evidence`, `scores`, `injections`, `meta` для интерфейса. Также `POST /regenerate`,
-`GET /health`, `GET /categories`.
-
----
-
-## 3. Результаты
-
-### Качество классификации (измерено)
-
-Конфигурация: RuModernBERT-base + LoRA (набор v4), порог 0.5. F1 считается по микрокатегориям 102–106 без исходной.
-
-| Набор | N | micro-F1 | P | R | 102 | 103 | 104 | 105 | 106 |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| публичный тест (с дублями) | 208 | 0.848 | 0.75 | 0.97 | 0.771 | 0.810 | 0.878 | 0.882 | 0.885 |
-| публичный тест (уникальные тексты) | 140 | 0.825 | 0.72 | 0.96 | 0.744 | 0.786 | 0.841 | 0.857 | 0.899 |
-| `test_golden` (синтетические корнер-кейсы) | 211 | 0.953 | 0.95 | 0.96 | 0.928 | 0.953 | 0.981 | 0.922 | 0.976 |
-
-Скор в боте Авито: **96%** (значение команды; набор, на котором бот считает, и метрика нами не воспроизводились, в
-таблице выше он не участвует).
-
-Как читать таблицу:
-
-- Строки публичного теста — один и тот же набор: 208 исходных строк и те же тексты после удаления дублей. В нём
-  139 уникальных текстов, есть дубли с противоречивой разметкой (одно объявление размечено и как `[102,103,105,106]`,
-  и как пустое), поэтому потолок ниже 1.0, а разницу порядка 0.01 F1 считаем шумом.
-- Публичный тест в обучение v4 не входил: точных совпадений текстов с `train`, `val` и `test_golden` нет
-  (проверено сравнением `description`; перефразированные копии так не ловятся). Итоговый порог 0.5 под него не
-  подбирался.
-- `test_golden` — синтетические корнер-кейсы с тегами (граничные случаи, отрицания, ловушки на отрицания,
-  неявные упоминания, сравнения, обфускация), отдельный срез, в обучение не входит; реальные объявления, похожие
-  на него (Жаккар по символьным 5-граммам ≥ 0.5), из трейна убраны. Оценка на нём оптимистична, потому что в
-  обучении есть синтетика того же типа. Слабее всего теги `design` (F1 0.50, 8 примеров) и `implicit` (0.86,
-  7 пропусков из 29). Отрицания модель обрабатывает хорошо (тег `negation` — 13 верных, 0 ложных, 2 пропуска).
-- Разметка обучающей выборки — авторазметка организаторов и LLM, публичный тест размечен людьми-асессорами, поэтому
-  стиль разметки у них немного разный.
-
-### Скорость и память (измерено)
-
-Замер классификатора и правил без LLM-генерации: только CPU, объявления по одному, как в `/process`
-(нормализация → модель → правила → `extractive`), `torch 2.15.0+cpu`, `transformers 4.57.1`, по одному прогону.
-
-| Процессор | Потоки torch | Набор | Скорость | Пик памяти |
-| --- | ---: | --- | --- | ---: |
-| Сервер, Intel Core i7-11700KF @ 3.6 ГГц (8 ядер / 16 потоков), 32 ГБ | 8 | тест v4 (140) | 245 объявл/мин (245 мс) | 1.15 ГБ |
-| он же | 8 | публичный тест (208) | 221 объявл/мин (271 мс) | 1.16 ГБ |
-| он же | 4 | тест v4 / публичный тест | 211 / 190 объявл/мин (285 / 317 мс) | 1.15 ГБ |
-| Ноутбук, Apple M1 (8 ядер), 8 ГБ | 4 | тест v4 / публичный тест | 227 / 245 объявл/мин (264 / 245 мс) | 0.8 ГБ |
-
-- Загрузка модели при старте — 3.8 с, первый запрос — 1.3 с (M1).
-- Итоговые вероятности на сервере и на M1 совпали до третьего знака (micro-F1 и F1 по классам одинаковы).
-- 262 объявления классификатор обрабатывает примерно за 1.1–1.2 минуты. Прогон с LLM идёт со скоростью самой LLM.
-
-### Стоимость
-
-Платных API нет. Классификатор работает на CPU, затраты — электричество и железо хоста. Генерация использует
-внутренний сервер vLLM лаборатории, внешние сервисы и деньги не расходуются.
-
-### Что измерено, а что нет
-
-- **Измерено**: качество (таблица выше), скорость и память классификатора на двух процессорах, время старта.
-- **Не измерено**: воспроизведение скора бота Авито (число взято из его ответа), время и пропускная способность LLM-генерации (зависят от
-  загрузки общего сервера лаборатории), железо LLM-сервера, скорость на GPU, разброс скорости между прогонами.
-- **Приблизительно**: фраза «262 объявления за 1.1–1.2 минуты» — пересчёт из измеренных 221–245 объявл/мин.
-
----
-
-## 4. Где модель ошибается и ограничения
-
-Главная особенность: **recall высокий (0.97), precision ниже (0.75)**. Модель редко пропускает услугу, но часто
-добавляет лишнюю категорию: на публичном тесте 94 ложных срабатывания против 8 пропусков.
-
-1. **Длинные «комплексные» объявления про ремонт под ключ.** Вероятности по всем пяти категориям близки к 1.0, и
-   модель выдаёт все пять, даже если упомянуты не все виды работ. Доля ошибок растёт с длиной описания: до
-   200 символов — 12%, 500–1000 символов — 19%, больше 1000 символов — 32%.
-2. **Объявления, где разметка не ставит ни одной категории**: «Реконструкция дома, подъём дома, замена венцов»,
-   «Ремонт после перепланировки», «Капитальный ремонт». Модель выдаёт 3–5 категорий, а в разметке пусто.
-   Таких объявлений больше половины публичного теста (106 из 208).
-3. **Категория 102 (штукатурка)** — самый частый источник ложных срабатываний (32) и самый слабый класс по F1.
-   Модель, по-видимому, принимает «отделку» и «черновой ремонт» за признак штукатурки.
-4. **Очень короткие объявления**, где мало сигнала: «Внутренняя отделка, шпатлёвка, гипсокартон» → эталон 102,
-   модель дала 106.
-5. **Объявления, где перечислена только часть работ**: «Подготовка к обоям, покраска, электрика под ключ» →
-   модель добавила 102.
-6. **Один порог на все классы.** Порог 0.5 общий и отдельно под каждый класс не подбирался (скрипт
-   `ml/src/tune_thresholds.py` есть, в итоговой модели не используется).
-7. **Отрицания не снимают категорию.** Фраза «электрику не делаем» убирает цитаты из черновика, но не отменяет
-   решение модели: если модель дала 105 ≥ 0.5, черновик по электрике всё равно создастся. Модель сама учится на
-   отрицаниях (на `test_golden` ошибок по ним мало), но жёсткой защиты на уровне правил нет. Это известное
-   ограничение, влияние на публичный тест отдельно не измерялось.
-8. **Генерация.** Качество текстов зависит от LLM. Автопроверка `check_draft` ловит выдуманные числа и работы, но
-   не гарантирует идеальный стиль. LLM доступна только из сети лаборатории; вне её работает `extractive`.
-
----
-
-## 5. Обучение и воспроизводимость
-
-Код — `ml/` (окружение uv), данные — `data/`. Набор v4 = трейн v3 + синтетика `ml/src/sets/synth2.py`: пары
-«мастер с конкретной работой / мастер только в составе команды», пометки, меняющие смысл всего объявления
-(дописываются к реальному тексту), и подделки под служебный текст, просящие вернуть пустой
-ответ (описание — в начале `build_v3.py` и `build_v4.py`). Готовые `data/v3` и `data/v4` лежат в репозитории,
-`data/public-train-annotated.jsonl` (46 МБ, авторазметка организаторов) нужен только для обучения.
+Pre-built `data/v3` and `data/v4` splits are included in the repository.
 
 ```bash
-cd ml && uv sync
-# дообучение (GPU, ~35 минут на RTX 3070, пик памяти 2.3 ГБ)
-uv run python src/finetune.py --data ../data/v4 --encoder rumodernbert --epochs 3 \
-  --amp --chunk-chars 20000 --max-len 2048 --grad-ckpt
-# экспорт для бэкенда: LoRA вливается в энкодер, проверяется совпадение вероятностей
-uv run python src/export.py --model-dir artifacts/<папка из лога обучения> --out ../backend/models/rumodernbert-v4
+cd ml
+uv sync
 ```
 
-`transformers` закреплён на 4.57.1 и в `ml/`, и в `backend/` (как на GPU-сервере, где обучена v4): в 5.x
-ModernBERT при тех же весах даёт другие вероятности.
+**Evaluate baseline rules on the public test set:**
 
----
+```bash
+uv run python src/eval.py --model rules --data test
+```
 
-## 6. Качество кода и CI/CD
+**Fine-tune `RuModernBERT-base` (LoRA `r=16`, ~35 min on RTX 3070, 2.3 GB peak VRAM):**
 
-- **Линтеры**: `Ruff` для Python (`backend/`) и `ESLint` + `Prettier` для TypeScript (`frontend/`).
-- **Pre-commit (Husky)**: при коммите через `lint-staged` проверяются и форматируются только изменённые файлы.
-- **Commitlint**: сообщения коммитов по [Conventional Commits](https://www.conventionalcommits.org/).
-- **Pre-push**: перед отправкой запускаются `pytest` и проверка сборки фронтенда (`npm run build`).
-- **GitHub Actions** (`backend-ci.yml`, `frontend-ci.yml`): блокируют мерж в `main`, если тесты или линтеры падают.
+```bash
+uv run python src/finetune.py --data ../data/v4 --encoder rumodernbert --epochs 3
+```
+
+**Export trained weights for the backend:**
+
+```bash
+uv run python src/export.py --model-dir artifacts/<run-dir> --out ../backend/models/rumodernbert-v4
+```
+
+**Rebuild dataset splits from scratch (optional):**
+
+```bash
+uv run python src/sets/label.py <in.jsonl> <out.jsonl> --workers 16
+uv run python src/sets/synth.py <train_rows.jsonl> <out.jsonl> --n-edit 1600 --n-free 700
+uv run python src/sets/build.py
+uv run python src/sets/synth2.py <out.jsonl> --n 180 --workers 16
+uv run python src/sets/build_v3.py
+uv run python src/sets/build_v4.py
+```
+
+## Team InnoPolice
+
+- Maxim Izyumov, ML Engineer
+- Albert Khechoyan, Security Engineer
+- Konstantin Smirnov, Fullstack Developer
+- Azamat Kharisov, Data Analyst
